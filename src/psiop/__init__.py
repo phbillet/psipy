@@ -3483,8 +3483,9 @@ class PseudoDifferentialOperator:
                     term += coeff * _mi_diff(p, xi_vars, alpha) * _mi_diff(R, x_vars, alpha)
                 else:  # 'left'
                     term += coeff * _mi_diff(R, xi_vars, alpha) * _mi_diff(p, x_vars, alpha)
-            R = R - r * term
+            R = r - r * term
         return R
+
 
     def left_inverse_asymptotic(self, order=1):
         """

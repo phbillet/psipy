@@ -41,6 +41,28 @@ Key features:
 
 Mathematical background
 -----------------------
+
+## `Op` and `psiOp`: two ways to write operators
+
+A PDE can be written with two kinds of Fourier-based operators.
+
+- **`Op`** is a Fourier multiplier: `Op(a(kx), u) = F⁻¹[a(kx) û]`, with a symbol that depends only on the wavenumber.
+- **`psiOp`** is a pseudo-differential operator (Kohn–Nirenberg quantization):
+  `psiOp(p(x, xi), u)(x) = (2π)⁻¹ ∫_ℝ e^{i x·xi} p(x, xi) û(xi) dxi`,
+  where `û` is the Fourier transform of `u`, and the symbol may also depend on position.
+
+The two coincide when `p` does not depend on `x`. The 2D case follows naturally by adding `y` and its dual variable.
+
+| | `Op` | `psiOp` |
+|---|---|---|
+| Symbol | `a(kx)` | `p(x, xi)` |
+| Variables | wavenumber `kx` only | position `x` and dual variable `xi` |
+| Coefficients | constant | constant or variable |
+| In Fourier space | diagonal | not diagonal if `p` depends on `x` |
+| Linear part of the scheme | can be merged with the derivatives | cannot, in general, when `p` depends on `x` |
+| Typical use | dispersion, nonlocal terms (e.g. `∂ₓ⁻¹`) | variable-coefficient or position-dependent operators |
+
+
 **Spectral discretisation.**  The solution `u(x,t)` is approximated by its truncated Fourier series.  Spatial derivatives are replaced by multiplication with the corresponding wavenumber in Fourier space:
 
     ∂/∂x   →   i k , ∂²/∂x² →   -k² .
