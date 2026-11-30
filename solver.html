@@ -131,6 +131,25 @@
 </section>
 <section id="mathematical-background">
 <h3>Mathematical background<a class="headerlink" href="#mathematical-background" title="Link to this heading"></a></h3>
+<p>## <cite>Op</cite> and <cite>psiOp</cite>: two ways to write operators</p>
+<p>A PDE can be written with two kinds of Fourier-based operators.</p>
+<ul class="simple">
+<li><p><strong>`Op`</strong> is a Fourier multiplier: <cite>Op(a(kx), u) = F⁻¹[a(kx) û]</cite>, with a symbol that depends only on the wavenumber.</p></li>
+<li><p><strong>`psiOp`</strong> is a pseudo-differential operator (Kohn–Nirenberg quantization):
+<cite>psiOp(p(x, xi), u)(x) = (2π)⁻¹ ∫_ℝ e^{i x·xi} p(x, xi) û(xi) dxi</cite>,
+where <cite>û</cite> is the Fourier transform of <cite>u</cite>, and the symbol may also depend on position.</p></li>
+</ul>
+<p>The two coincide when <cite>p</cite> does not depend on <cite>x</cite>. The 2D case follows naturally by adding <cite>y</cite> and its dual variable.</p>
+<div class="line-block">
+<div class="line">| <cite>Op</cite> | <cite>psiOp</cite> |</div>
+</div>
+<p><a href="#id6"><span class="problematic" id="id7">|---|</span></a>—<a href="#id8"><span class="problematic" id="id9">|---|</span></a>
+| Symbol | <cite>a(kx)</cite> | <cite>p(x, xi)</cite> |
+| Variables | wavenumber <cite>kx</cite> only | position <cite>x</cite> and dual variable <cite>xi</cite> |
+| Coefficients | constant | constant or variable |
+| In Fourier space | diagonal | not diagonal if <cite>p</cite> depends on <cite>x</cite> |
+| Linear part of the scheme | can be merged with the derivatives | cannot, in general, when <cite>p</cite> depends on <cite>x</cite> |
+| Typical use | dispersion, nonlocal terms (e.g. <cite>∂ₓ⁻¹</cite>) | variable-coefficient or position-dependent operators |</p>
 <p><strong>Spectral discretisation.</strong>  The solution <cite>u(x,t)</cite> is approximated by its truncated Fourier series.  Spatial derivatives are replaced by multiplication with the corresponding wavenumber in Fourier space:</p>
 <blockquote>
 <div><p>∂/∂x   →   i k , ∂²/∂x² →   -k² .</p>
@@ -162,7 +181,7 @@ second order:   ∂ₜ² u + γ(x) ∂ₜ u = L u + N(u) + f</p>
 </div></blockquote>
 <p>The profile is a polynomial ramp</p>
 <blockquote>
-<div><p>γ(x) = γ_max · ((<a href="#id6"><span class="problematic" id="id7">|x|</span></a> − x₀) / (Lx/2 − x₀))^p   for <a href="#id8"><span class="problematic" id="id9">|x|</span></a> &gt; x₀,   γ(x) = 0 otherwise,</p>
+<div><p>γ(x) = γ_max · ((<a href="#id10"><span class="problematic" id="id11">|x|</span></a> − x₀) / (Lx/2 − x₀))^p   for <a href="#id12"><span class="problematic" id="id13">|x|</span></a> &gt; x₀,   γ(x) = 0 otherwise,</p>
 </div></blockquote>
 <p>with x₀ = (Lx/2)(1 − w), where <cite>w</cite> is the relative width (<cite>sponge_width</cite>), γ_max the strength (<cite>sponge_strength</cite>) and p the order of the ramp (<cite>sponge_order</cite>).  In 2D, γ(x,y) = max(γ_x(x), γ_y(y)), so the corners receive the strongest damping.</p>
 <p>The damping is treated by operator splitting: after each (spectral) time step the fields are multiplied by e^{−γ Δt}, except for the second‑order pseudo‑differential scheme, where the friction term γ∂ₜu is included implicitly in the leap‑frog update.  The sponge is a numerical device, not a physical boundary condition: it only attenuates the solution, it does not impose any value on it, and the physics inside the layer is modified.  Place all features of interest in the undamped interior.</p>
@@ -279,7 +298,7 @@ often clearer for large grids.</p></li>
 <dt>Which component of the complex field to visualize:</dt><dd><ul>
 <li><p>’real’  : Re(u)</p></li>
 <li><p>’imag’  : Im(u)</p></li>
-<li><p>’abs’   : <a href="#id10"><span class="problematic" id="id11">|u|</span></a></p></li>
+<li><p>’abs’   : <a href="#id14"><span class="problematic" id="id15">|u|</span></a></p></li>
 <li><p>’angle’ : arg(u)</p></li>
 </ul>
 </dd>
@@ -332,7 +351,7 @@ before drawing the next frame to avoid memory/visual accumulation.</p></li>
 3. Total Conserved Energy: Eₜₒₜₐₗ(t) = Eₘₑ꜀ₕ(t) - W(t)</p>
 <p>Prints the initial total energy E₀ and the maximum relative drift:</p>
 <blockquote>
-<div><p>Relative Drift = max <a href="#id12"><span class="problematic" id="id13">|Eₜₒₜₐₗ(t) - E₀|</span></a> / <a href="#id14"><span class="problematic" id="id15">|E₀|</span></a></p>
+<div><p>Relative Drift = max <a href="#id16"><span class="problematic" id="id17">|Eₜₒₜₐₗ(t) - E₀|</span></a> / <a href="#id18"><span class="problematic" id="id19">|E₀|</span></a></p>
 </div></blockquote>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -377,7 +396,7 @@ step; valid only for solutions negligible at the boundary, see
 <cite>boundary_tol</cite>). ‘nonperiodic’/’neumann’ are deprecated aliases.
 ‘nonperiodic’ requires equations defined through <cite>psiOp</cite>.</p></li>
 <li><p><strong>boundary_tol</strong> (<em>float</em><em>, </em><em>default=1e-8</em>) – Relative threshold on the correction applied by the clipping
-(max <a href="#id16"><span class="problematic" id="id17">|Δu|</span></a> / max <a href="#id18"><span class="problematic" id="id19">|u|</span></a>). If exceeded, a RuntimeWarning is emitted once;
+(max <a href="#id20"><span class="problematic" id="id21">|Δu|</span></a> / max <a href="#id22"><span class="problematic" id="id23">|u|</span></a>). If exceeded, a RuntimeWarning is emitted once;
 the largest correction seen is stored in <cite>self._bc_max_correction</cite>.
 Ignored for ‘periodic’.</p></li>
 <li><p><strong>periodic_edge_tol</strong> (<em>float</em><em> or </em><em>None</em><em>, </em><em>default=None</em>) – Only for ‘periodic’. If set, the amplitude of the solution on the
