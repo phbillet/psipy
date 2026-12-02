@@ -150,8 +150,25 @@ with pd.option_context("display.float_format", "{:.2e}".format):
 md("""
 ### Which equations does the solver handle well?
 One bar per equation (the notebook section title), counting its cases by outcome of the latest run.
-Tiers use the worst relative L2 error over the tested times: spectral (<= 1e-6), good (<= 1e-3), approximate (<= 1e-1), poor (> 1e-1);
-`crashed` = the run did not finish, `blown up` = non-finite solution, `no exact sol.` = timing only. Thresholds are in `verdict()`.
+
+**Accuracy Tiers** (based on worst relative L2 error over tested times):
+
+| Tier | Error Bound |
+| :--- | :--- |
+| **machine** | ≤ 1e-15 |
+| **ultra** | ≤ 1e-12 |
+| **excellent** | ≤ 1e-9 |
+| **spectral** | ≤ 1e-6 |
+| **good** | ≤ 1e-3 |
+| **approximate** | ≤ 1e-1 |
+| **poor** | > 1e-1 |
+
+**Other Outcomes:**
+- `crashed` = the run did not finish
+- `blown up` = non-finite solution
+- `no exact sol.` = timing only
+
+Thresholds are defined in `verdict()`.
 """)
 
 code("""
@@ -173,10 +190,12 @@ def verdict(r):
     err = r.worst_rel_l2
     if pd.isna(err):                     return "unknown"
     
-    # Tiered classification tailored for spectral methods
-    if err <= 1e-6:   return "spectral (≤1e-6)"
-    if err <= 1e-3:   return "good (≤1e-3)"
-    if err <= 1e-1:   return "approximate (≤1e-1)"
+    if err <= 1e-15: return "machine (≤1e-15)"
+    if err <= 1e-12: return "ultra (≤1e-12)"
+    if err <= 1e-9:  return "excellent (≤1e-9)"
+    if err <= 1e-6:  return "spectral (≤1e-6)"
+    if err <= 1e-3:  return "good (≤1e-3)"
+    if err <= 1e-1:  return "approximate (≤1e-1)"
     return "poor (>1e-1)"
 
 q["verdict"] = q.apply(verdict, axis=1)
@@ -184,35 +203,44 @@ n_not_run = int((q.verdict == "not run").sum())
 q = q[~q.verdict.isin(["not run", "unknown"])]
 
 order = [
+    "machine (≤1e-15)", "ultra (≤1e-12)", "excellent (≤1e-9)", 
     "spectral (≤1e-6)", "good (≤1e-3)", "approximate (≤1e-1)", 
     "poor (>1e-1)", "crashed", "blown up", "no exact sol."
 ]
 colors = {
-    "spectral (≤1e-6)": "darkgreen",
-    "good (≤1e-3)":     "tab:green",
-    "approximate (≤1e-1)": "tab:orange",
-    "poor (>1e-1)":     "tab:red",
-    "crashed":          "black",
-    "blown up":         "darkred",
-    "no exact sol.":    "lightgrey"
+    "machine (≤1e-15)":   "midnightblue",
+    "ultra (≤1e-12)":     "darkblue",
+    "excellent (≤1e-9)":  "blue",
+    "spectral (≤1e-6)":   "darkgreen",
+    "good (≤1e-3)":       "tab:green",
+    "approximate (≤1e-1)":"tab:orange",
+    "poor (>1e-1)":       "tab:red",
+    "crashed":            "black",
+    "blown up":           "darkred",
+    "no exact sol.":      "lightgrey"
 }
 
 if len(q):
     tab = q.groupby(["family", "verdict"]).size().unstack(fill_value=0).reindex(columns=order, fill_value=0)
-    # Sort by the proportion of "spectral" + "good" cases
-    score = (tab.get("spectral (≤1e-6)", 0) + tab.get("good (≤1e-3)", 0)) / tab.sum(axis=1)
+    
+    # Sort by the proportion of high-precision cases (<= 1e-3)
+    precision_tiers = ["machine (≤1e-15)", "ultra (≤1e-12)", "excellent (≤1e-9)", "spectral (≤1e-6)", "good (≤1e-3)"]
+    score = sum(tab.get(t, 0) for t in precision_tiers) / tab.sum(axis=1)
     tab = tab.loc[score.sort_values(kind="stable", ascending=False).index]
     
     fig, ax = plt.subplots(figsize=(10, 0.4 * len(tab) + 2))
     left = np.zeros(len(tab))
+    light_labels = {"approximate (≤1e-1)", "no exact sol."}
+    
     for v in order:
         if v not in tab.columns: continue
         ax.barh(tab.index, tab[v], left=left, color=colors[v], edgecolor="grey", linewidth=.4, label=v)
         for y, (l, n) in enumerate(zip(left, tab[v])):
             if n:
-                ax.text(l + n / 2, y, int(n), ha="center", va="center", fontsize=8,
-                        color="white" if v not in ["approximate (≤1e-1)", "no exact sol."] else "black")
+                text_color = "black" if v in light_labels else "white"
+                ax.text(l + n / 2, y, int(n), ha="center", va="center", fontsize=8, color=text_color)
         left += tab[v].values
+        
     ax.xaxis.get_major_locator().set_params(integer=True)
     ax.set_xlabel("number of cases")
     ax.set_title("Solver Accuracy Tiers (latest run per case)", fontsize=11)
