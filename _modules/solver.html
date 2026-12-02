@@ -126,30 +126,40 @@
 <span class="sd">Mathematical background</span>
 <span class="sd">-----------------------</span>
 
-<span class="sd">## `Op` and `psiOp`: two ways to write operators</span>
+<span class="sd">``Op`` and ``psiOp``: two ways to write operators</span>
+<span class="sd">=================================================</span>
 
 <span class="sd">A PDE can be written with two kinds of Fourier-based operators.</span>
 
-<span class="sd">- **`Op`** is a Fourier multiplier: `Op(a(kx), u) = F⁻¹[a(kx) û]`, with a symbol that depends only on the wavenumber.</span>
-<span class="sd">- **`psiOp`** is a pseudo-differential operator (Kohn–Nirenberg quantization):</span>
-<span class="sd">  `psiOp(p(x, xi), u)(x) = (2π)⁻¹ ∫_ℝ e^{i x·xi} p(x, xi) û(xi) dxi`,</span>
-<span class="sd">  where `û` is the Fourier transform of `u`, and the symbol may also depend on position.</span>
+<span class="sd">* ``Op`` is a Fourier multiplier: ``Op(a(kx), u) = F⁻¹[a(kx) û]``, with a symbol that depends only on the wavenumber.</span>
+<span class="sd">* ``psiOp`` is a pseudo-differential operator (Kohn–Nirenberg quantization):</span>
+<span class="sd">  ``psiOp(p(x, xi), u)(x) = (2π)⁻¹ ∫_ℝ e^{i x·xi} p(x, xi) û(xi) dxi``,</span>
+<span class="sd">  where ``û`` is the Fourier transform of ``u``, and the symbol may also depend on position.</span>
 
-<span class="sd">The two coincide when `p` does not depend on `x`. The 2D case follows naturally by adding `y` and its dual variable.</span>
+<span class="sd">The two coincide when ``p`` does not depend on ``x``. The 2D case follows naturally by adding ``y`` and its dual variable.</span>
 
-<span class="sd">| | `Op` | `psiOp` |</span>
-<span class="sd">|---|---|---|</span>
-<span class="sd">| Symbol | `a(kx)` | `p(x, xi)` |</span>
-<span class="sd">| Variables | wavenumber `kx` only | position `x` and dual variable `xi` |</span>
-<span class="sd">| Coefficients | constant | constant or variable |</span>
-<span class="sd">| In Fourier space | diagonal | not diagonal if `p` depends on `x` |</span>
-<span class="sd">| Linear part of the scheme | can be merged with the derivatives | cannot, in general, when `p` depends on `x` |</span>
-<span class="sd">| Typical use | dispersion, nonlocal terms (e.g. `∂ₓ⁻¹`) | variable-coefficient or position-dependent operators |</span>
+<span class="sd">+----------------------------+----------------------------------------+-------------------------------------------+</span>
+<span class="sd">|                            | ``Op``                                 | ``psiOp``                                 |</span>
+<span class="sd">+============================+========================================+===========================================+</span>
+<span class="sd">| Symbol                     | ``a(kx)``                              | ``p(x, xi)``                              |</span>
+<span class="sd">+----------------------------+----------------------------------------+-------------------------------------------+</span>
+<span class="sd">| Variables                  | wavenumber ``kx`` only                 | position ``x`` and dual variable ``xi``   |</span>
+<span class="sd">+----------------------------+----------------------------------------+-------------------------------------------+</span>
+<span class="sd">| Coefficients               | constant                               | constant or variable                      |</span>
+<span class="sd">+----------------------------+----------------------------------------+-------------------------------------------+</span>
+<span class="sd">| In Fourier space           | diagonal                               | not diagonal if ``p`` depends on ``x``    |</span>
+<span class="sd">+----------------------------+----------------------------------------+-------------------------------------------+</span>
+<span class="sd">| Linear part of the scheme  | can be merged with the derivatives     | cannot, in general, when ``p`` depends    |</span>
+<span class="sd">|                            |                                        | on ``x``                                  |</span>
+<span class="sd">+----------------------------+----------------------------------------+-------------------------------------------+</span>
+<span class="sd">| Typical use                | dispersion, nonlocal terms             | variable-coefficient or                   |</span>
+<span class="sd">|                            | (e.g. ``∂ₓ⁻¹``)                        | position-dependent operators              |</span>
+<span class="sd">+----------------------------+----------------------------------------+-------------------------------------------+</span>
 
+<span class="sd">This **spectral discretisation** connects directly to the two formalisms depending on the coefficients:</span>
 
-<span class="sd">**Spectral discretisation.**  The solution `u(x,t)` is approximated by its truncated Fourier series.  Spatial derivatives are replaced by multiplication with the corresponding wavenumber in Fourier space:</span>
-
-<span class="sd">    ∂/∂x   →   i k , ∂²/∂x² →   -k² .</span>
+<span class="sd">* **Constant coefficients** (``Op``): Pure derivatives (or constant-coefficient combinations) are pure ``Op`` operators. The symbol depends only on the wavenumber ``k`` (e.g., ``a(k) = -k²``), keeping the operator strictly diagonal in Fourier space.</span>
+<span class="sd">* **Variable coefficients** (``psiOp``): When a derivative is multiplied by a spatially varying field ``c(x)`` (e.g., ``c(x) ∂/∂x``), the simple Fourier multiplier fails. It becomes a ``psiOp`` with a position-dependent symbol ``p(x, xi) = c(x) i xi``. Numerically, this is handled pseudo-spectrally by applying the ``Op`` part in Fourier space and the ``c(x)`` multiplication in real space.</span>
 
 <span class="sd">Nonlinear terms are evaluated in physical space and then transformed back (pseudo‑spectral approach).  Dealiasing is applied by zeroing out the highest one‑third of the Fourier modes (the 2/3‑rule).</span>
 
