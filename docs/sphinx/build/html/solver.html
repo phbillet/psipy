@@ -61,6 +61,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#mathematical-background">Mathematical background</a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="#op-and-psiop-two-ways-to-write-operators"><code class="docutils literal notranslate"><span class="pre">Op</span></code> and <code class="docutils literal notranslate"><span class="pre">psiOp</span></code>: two ways to write operators</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#solver.PDESolver"><code class="docutils literal notranslate"><span class="pre">PDESolver</span></code></a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#solver.PDESolver.animate"><code class="docutils literal notranslate"><span class="pre">PDESolver.animate()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#solver.PDESolver.plot_energy"><code class="docutils literal notranslate"><span class="pre">PDESolver.plot_energy()</span></code></a></li>
@@ -131,29 +132,60 @@
 </section>
 <section id="mathematical-background">
 <h3>Mathematical background<a class="headerlink" href="#mathematical-background" title="Link to this heading"></a></h3>
-<p>## <cite>Op</cite> and <cite>psiOp</cite>: two ways to write operators</p>
+</section>
+</section>
+<section id="op-and-psiop-two-ways-to-write-operators">
+<h2><code class="docutils literal notranslate"><span class="pre">Op</span></code> and <code class="docutils literal notranslate"><span class="pre">psiOp</span></code>: two ways to write operators<a class="headerlink" href="#op-and-psiop-two-ways-to-write-operators" title="Link to this heading"></a></h2>
 <p>A PDE can be written with two kinds of Fourier-based operators.</p>
 <ul class="simple">
-<li><p><strong>`Op`</strong> is a Fourier multiplier: <cite>Op(a(kx), u) = F⁻¹[a(kx) û]</cite>, with a symbol that depends only on the wavenumber.</p></li>
-<li><p><strong>`psiOp`</strong> is a pseudo-differential operator (Kohn–Nirenberg quantization):
-<cite>psiOp(p(x, xi), u)(x) = (2π)⁻¹ ∫_ℝ e^{i x·xi} p(x, xi) û(xi) dxi</cite>,
-where <cite>û</cite> is the Fourier transform of <cite>u</cite>, and the symbol may also depend on position.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Op</span></code> is a Fourier multiplier: <code class="docutils literal notranslate"><span class="pre">Op(a(kx),</span> <span class="pre">u)</span> <span class="pre">=</span> <span class="pre">F⁻¹[a(kx)</span> <span class="pre">û]</span></code>, with a symbol that depends only on the wavenumber.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">psiOp</span></code> is a pseudo-differential operator (Kohn–Nirenberg quantization):
+<code class="docutils literal notranslate"><span class="pre">psiOp(p(x,</span> <span class="pre">xi),</span> <span class="pre">u)(x)</span> <span class="pre">=</span> <span class="pre">(2π)⁻¹</span> <span class="pre">∫_ℝ</span> <span class="pre">e^{i</span> <span class="pre">x·xi}</span> <span class="pre">p(x,</span> <span class="pre">xi)</span> <span class="pre">û(xi)</span> <span class="pre">dxi</span></code>,
+where <code class="docutils literal notranslate"><span class="pre">û</span></code> is the Fourier transform of <code class="docutils literal notranslate"><span class="pre">u</span></code>, and the symbol may also depend on position.</p></li>
 </ul>
-<p>The two coincide when <cite>p</cite> does not depend on <cite>x</cite>. The 2D case follows naturally by adding <cite>y</cite> and its dual variable.</p>
-<div class="line-block">
-<div class="line">| <cite>Op</cite> | <cite>psiOp</cite> |</div>
-</div>
-<p><a href="#id6"><span class="problematic" id="id7">|---|</span></a>—<a href="#id8"><span class="problematic" id="id9">|---|</span></a>
-| Symbol | <cite>a(kx)</cite> | <cite>p(x, xi)</cite> |
-| Variables | wavenumber <cite>kx</cite> only | position <cite>x</cite> and dual variable <cite>xi</cite> |
-| Coefficients | constant | constant or variable |
-| In Fourier space | diagonal | not diagonal if <cite>p</cite> depends on <cite>x</cite> |
-| Linear part of the scheme | can be merged with the derivatives | cannot, in general, when <cite>p</cite> depends on <cite>x</cite> |
-| Typical use | dispersion, nonlocal terms (e.g. <cite>∂ₓ⁻¹</cite>) | variable-coefficient or position-dependent operators |</p>
-<p><strong>Spectral discretisation.</strong>  The solution <cite>u(x,t)</cite> is approximated by its truncated Fourier series.  Spatial derivatives are replaced by multiplication with the corresponding wavenumber in Fourier space:</p>
-<blockquote>
-<div><p>∂/∂x   →   i k , ∂²/∂x² →   -k² .</p>
-</div></blockquote>
+<p>The two coincide when <code class="docutils literal notranslate"><span class="pre">p</span></code> does not depend on <code class="docutils literal notranslate"><span class="pre">x</span></code>. The 2D case follows naturally by adding <code class="docutils literal notranslate"><span class="pre">y</span></code> and its dual variable.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">Op</span></code></p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">psiOp</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Symbol</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">a(kx)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">p(x,</span> <span class="pre">xi)</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Variables</p></td>
+<td><p>wavenumber <code class="docutils literal notranslate"><span class="pre">kx</span></code> only</p></td>
+<td><p>position <code class="docutils literal notranslate"><span class="pre">x</span></code> and dual variable <code class="docutils literal notranslate"><span class="pre">xi</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Coefficients</p></td>
+<td><p>constant</p></td>
+<td><p>constant or variable</p></td>
+</tr>
+<tr class="row-odd"><td><p>In Fourier space</p></td>
+<td><p>diagonal</p></td>
+<td><p>not diagonal if <code class="docutils literal notranslate"><span class="pre">p</span></code> depends on <code class="docutils literal notranslate"><span class="pre">x</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Linear part of the scheme</p></td>
+<td><p>can be merged with the derivatives</p></td>
+<td><p>cannot, in general, when <code class="docutils literal notranslate"><span class="pre">p</span></code> depends
+on <code class="docutils literal notranslate"><span class="pre">x</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Typical use</p></td>
+<td><p>dispersion, nonlocal terms
+(e.g. <code class="docutils literal notranslate"><span class="pre">∂ₓ⁻¹</span></code>)</p></td>
+<td><p>variable-coefficient or
+position-dependent operators</p></td>
+</tr>
+</tbody>
+</table>
+<p>This <strong>spectral discretisation</strong> connects directly to the two formalisms depending on the coefficients:</p>
+<ul class="simple">
+<li><p><strong>Constant coefficients</strong> (<code class="docutils literal notranslate"><span class="pre">Op</span></code>): Pure derivatives (or constant-coefficient combinations) are pure <code class="docutils literal notranslate"><span class="pre">Op</span></code> operators. The symbol depends only on the wavenumber <code class="docutils literal notranslate"><span class="pre">k</span></code> (e.g., <code class="docutils literal notranslate"><span class="pre">a(k)</span> <span class="pre">=</span> <span class="pre">-k²</span></code>), keeping the operator strictly diagonal in Fourier space.</p></li>
+<li><p><strong>Variable coefficients</strong> (<code class="docutils literal notranslate"><span class="pre">psiOp</span></code>): When a derivative is multiplied by a spatially varying field <code class="docutils literal notranslate"><span class="pre">c(x)</span></code> (e.g., <code class="docutils literal notranslate"><span class="pre">c(x)</span> <span class="pre">∂/∂x</span></code>), the simple Fourier multiplier fails. It becomes a <code class="docutils literal notranslate"><span class="pre">psiOp</span></code> with a position-dependent symbol <code class="docutils literal notranslate"><span class="pre">p(x,</span> <span class="pre">xi)</span> <span class="pre">=</span> <span class="pre">c(x)</span> <span class="pre">i</span> <span class="pre">xi</span></code>. Numerically, this is handled pseudo-spectrally by applying the <code class="docutils literal notranslate"><span class="pre">Op</span></code> part in Fourier space and the <code class="docutils literal notranslate"><span class="pre">c(x)</span></code> multiplication in real space.</p></li>
+</ul>
 <p>Nonlinear terms are evaluated in physical space and then transformed back (pseudo‑spectral approach).  Dealiasing is applied by zeroing out the highest one‑third of the Fourier modes (the 2/3‑rule).</p>
 <p><strong>Linear operator.</strong>  After parsing the PDE, the linear part is converted into a Fourier multiplier <cite>L(k)</cite> (or <cite>L(kx,ky)</cite>).  For a first‑order‑in‑time equation</p>
 <blockquote>
@@ -181,7 +213,7 @@ second order:   ∂ₜ² u + γ(x) ∂ₜ u = L u + N(u) + f</p>
 </div></blockquote>
 <p>The profile is a polynomial ramp</p>
 <blockquote>
-<div><p>γ(x) = γ_max · ((<a href="#id10"><span class="problematic" id="id11">|x|</span></a> − x₀) / (Lx/2 − x₀))^p   for <a href="#id12"><span class="problematic" id="id13">|x|</span></a> &gt; x₀,   γ(x) = 0 otherwise,</p>
+<div><p>γ(x) = γ_max · ((<a href="#id6"><span class="problematic" id="id7">|x|</span></a> − x₀) / (Lx/2 − x₀))^p   for <a href="#id8"><span class="problematic" id="id9">|x|</span></a> &gt; x₀,   γ(x) = 0 otherwise,</p>
 </div></blockquote>
 <p>with x₀ = (Lx/2)(1 − w), where <cite>w</cite> is the relative width (<cite>sponge_width</cite>), γ_max the strength (<cite>sponge_strength</cite>) and p the order of the ramp (<cite>sponge_order</cite>).  In 2D, γ(x,y) = max(γ_x(x), γ_y(y)), so the corners receive the strongest damping.</p>
 <p>The damping is treated by operator splitting: after each (spectral) time step the fields are multiplied by e^{−γ Δt}, except for the second‑order pseudo‑differential scheme, where the friction term γ∂ₜu is included implicitly in the leap‑frog update.  The sponge is a numerical device, not a physical boundary condition: it only attenuates the solution, it does not impose any value on it, and the physics inside the layer is modified.  Place all features of interest in the undamped interior.</p>
@@ -209,7 +241,6 @@ second order:   ∂ₜ² u + γ(x) ∂ₜ u = L u + N(u) + f</p>
 <p>Kassam, A.-K., &amp; Trefethen, L. N.  “Fourth‑order time‑stepping for stiff PDEs”, <em>SIAM J. Sci. Comput.</em> 26(4), 1214–1233, 2005.</p>
 </aside>
 </aside>
-</section>
 </section>
 <dl class="py class">
 <dt class="sig sig-object py" id="solver.PDESolver">
@@ -298,7 +329,7 @@ often clearer for large grids.</p></li>
 <dt>Which component of the complex field to visualize:</dt><dd><ul>
 <li><p>’real’  : Re(u)</p></li>
 <li><p>’imag’  : Im(u)</p></li>
-<li><p>’abs’   : <a href="#id14"><span class="problematic" id="id15">|u|</span></a></p></li>
+<li><p>’abs’   : <a href="#id10"><span class="problematic" id="id11">|u|</span></a></p></li>
 <li><p>’angle’ : arg(u)</p></li>
 </ul>
 </dd>
@@ -351,7 +382,7 @@ before drawing the next frame to avoid memory/visual accumulation.</p></li>
 3. Total Conserved Energy: Eₜₒₜₐₗ(t) = Eₘₑ꜀ₕ(t) - W(t)</p>
 <p>Prints the initial total energy E₀ and the maximum relative drift:</p>
 <blockquote>
-<div><p>Relative Drift = max <a href="#id16"><span class="problematic" id="id17">|Eₜₒₜₐₗ(t) - E₀|</span></a> / <a href="#id18"><span class="problematic" id="id19">|E₀|</span></a></p>
+<div><p>Relative Drift = max <a href="#id12"><span class="problematic" id="id13">|Eₜₒₜₐₗ(t) - E₀|</span></a> / <a href="#id14"><span class="problematic" id="id15">|E₀|</span></a></p>
 </div></blockquote>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -396,7 +427,7 @@ step; valid only for solutions negligible at the boundary, see
 <cite>boundary_tol</cite>). ‘nonperiodic’/’neumann’ are deprecated aliases.
 ‘nonperiodic’ requires equations defined through <cite>psiOp</cite>.</p></li>
 <li><p><strong>boundary_tol</strong> (<em>float</em><em>, </em><em>default=1e-8</em>) – Relative threshold on the correction applied by the clipping
-(max <a href="#id20"><span class="problematic" id="id21">|Δu|</span></a> / max <a href="#id22"><span class="problematic" id="id23">|u|</span></a>). If exceeded, a RuntimeWarning is emitted once;
+(max <a href="#id16"><span class="problematic" id="id17">|Δu|</span></a> / max <a href="#id18"><span class="problematic" id="id19">|u|</span></a>). If exceeded, a RuntimeWarning is emitted once;
 the largest correction seen is stored in <cite>self._bc_max_correction</cite>.
 Ignored for ‘periodic’.</p></li>
 <li><p><strong>periodic_edge_tol</strong> (<em>float</em><em> or </em><em>None</em><em>, </em><em>default=None</em>) – Only for ‘periodic’. If set, the amplitude of the solution on the

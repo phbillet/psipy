@@ -644,18 +644,31 @@ def cmd_build(a):
             new = cid is None
             if new:
                 cid = f"{prefix}-{nxt:02d}"; nxt += 1
+
             c["id"], c["fingerprint"] = cid, fp
             definition = {k: v for k, v in c.items() if k != "source_code"}
             row = case_row(c)
-            row.update(definition=jdump(jsonable(definition)), fingerprint=fp, updated_at=now(), active=1)
+            row.update(
+                definition=jdump(jsonable(definition)),
+                fingerprint=fp,
+                updated_at=now(),
+                active=1,
+            )
             if new:
-                row.update(case_id=cid, added_at=now())
-                cols = ",".join(row); ph = ",".join(":" + k for k in row)
-                con.execute(f"INSERT INTO cases ({cols}) VALUES ({ph})", row); total_new += 1
+              row.update(case_id=cid, added_at=now())
+              existing[fp] = cid
+              cols = ",".join(row)
+              ph = ",".join(":" + k for k in row)
+              con.execute(f"INSERT INTO cases ({cols}) VALUES ({ph})", row)
+              total_new += 1
             else:
-                sets = ",".join(f"{k}=:{k}" for k in row)
-                row["case_id"] = cid
-                con.execute(f"UPDATE cases SET {sets} WHERE case_id=:case_id", row); total_upd += 1
+              sets = ",".join(f"{k}=:{k}" for k in row)
+              row["case_id"] = cid
+              con.execute(
+                  f"UPDATE cases SET {sets} WHERE case_id=:case_id", row
+              )
+              total_upd += 1
+                
             seen_ids.add(cid)
         # cases of this notebook that disappeared stay in the DB (their runs are kept) but become inactive
         con.execute(f"UPDATE cases SET active=0 WHERE notebook=? AND case_id NOT IN ({','.join('?' * len(seen_ids)) or 'NULL'})",
