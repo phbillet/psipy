@@ -175,11 +175,13 @@ code("""
 q = pd.read_sql('''
     WITH last AS (SELECT * FROM runs WHERE run_id IN (SELECT MAX(run_id) FROM runs GROUP BY case_id)),
          worst AS (SELECT run_id, MAX(rel_l2) AS worst_rel_l2 FROM run_errors GROUP BY run_id)
-    SELECT c.case_id, c.family, c.name, c.has_exact, l.status, l.non_finite, l.passed, w.worst_rel_l2
+    SELECT c.case_id, c.family, c.name, c.has_exact, c.type, l.status, l.non_finite, l.passed, w.worst_rel_l2
     FROM cases c LEFT JOIN last l ON l.case_id = c.case_id LEFT JOIN worst w ON w.run_id = l.run_id
     WHERE c.active = 1''', con)
+
 q["family"] = q.family.fillna(q.name).str.strip()
 q["family"] = q.groupby(q.family.str.lower()).family.transform("first").str.slice(0, 42)   # merge spelling variants
+q["type"] = q.type.fillna("unknown").str.strip()  # Fetch the second dimension
 
 def verdict(r):
     if pd.isna(r.status):                return "not run"
@@ -220,10 +222,10 @@ colors = {
     "no exact sol.":      "lightgrey"
 }
 
+# ── CHART 1: Horizontal Bar Chart (Per Family) ──
 if len(q):
     tab = q.groupby(["family", "verdict"]).size().unstack(fill_value=0).reindex(columns=order, fill_value=0)
     
-    # Sort by the proportion of high-precision cases (<= 1e-3)
     precision_tiers = ["machine (≤1e-15)", "ultra (≤1e-12)", "excellent (≤1e-9)", "spectral (≤1e-6)", "good (≤1e-3)"]
     score = sum(tab.get(t, 0) for t in precision_tiers) / tab.sum(axis=1)
     tab = tab.loc[score.sort_values(kind="stable", ascending=False).index]
@@ -246,6 +248,68 @@ if len(q):
     ax.set_title("Solver Accuracy Tiers (latest run per case)", fontsize=11)
     ax.legend(loc="lower right", fontsize=8, ncol=2)
     plt.tight_layout(); plt.show()
+
+# ── CHART 2: Nested Donut Chart (Global Distribution) ──
+q_chart = q.copy()
+grouped = q_chart.groupby(["type", "verdict"]).size().reset_index(name='count')
+total = grouped['count'].sum()
+
+if total > 0:
+    fig, ax = plt.subplots(figsize=(8, 8))
+    
+    # 1. Enforce the specific accuracy order using Categorical
+    order_cats = [
+        "machine (≤1e-15)", "ultra (≤1e-12)", "excellent (≤1e-9)", 
+        "spectral (≤1e-6)", "good (≤1e-3)", "approximate (≤1e-1)", 
+        "poor (>1e-1)", "crashed", "blown up", "no exact sol."
+    ]
+    grouped["verdict"] = pd.Categorical(grouped["verdict"], categories=order_cats, ordered=True)
+    
+    # 2. Sort by type (to keep inner ring contiguous) then by verdict order
+    grouped = grouped.sort_values(["type", "verdict"])
+    
+    # Inner ring data (sum of counts per type, preserving the new order)
+    inner_data = grouped.groupby("type", sort=False)['count'].sum().reset_index()
+    
+    # Plot Inner Ring (Nature of Equation)
+    start_angle = 90
+    inner_wedges, _ = ax.pie(
+        inner_data['count'], 
+        radius=1.0, 
+        colors=plt.cm.Set2.colors,
+        wedgeprops=dict(width=0.3, edgecolor='w'),
+        startangle=start_angle,
+        labels=inner_data['type'],
+        labeldistance=0.75,
+        textprops={'fontsize': 10, 'color': 'white', 'fontweight': 'bold'}
+    )
+    
+    # Plot Outer Ring (Accuracy Tier)
+    outer_colors = [colors.get(v, 'lightgrey') for v in grouped['verdict']]
+    outer_wedges, _ = ax.pie(
+        grouped['count'], 
+        radius=1.3, 
+        colors=outer_colors,
+        wedgeprops=dict(width=0.3, edgecolor='w'),
+        startangle=start_angle,
+        labels=None 
+    )
+    
+    # Build a clean legend for the outer ring IN THE CORRECT ORDER
+    handles, labels = [], []
+    for v in order_cats:
+        mask = grouped['verdict'] == v
+        if mask.any():
+            idx = mask.values.argmax()  # First occurrence of this verdict
+            handles.append(outer_wedges[idx])
+            labels.append(v)
+            
+    ax.legend(handles, labels, title="Accuracy Tier", loc="center left", bbox_to_anchor=(1, 0, 0.5, 1), fontsize=9)
+    ax.set_title("Global Distribution: Equation Nature vs Accuracy Tier", fontsize=12, pad=20)
+    plt.tight_layout()
+    plt.show()
+else:
+    print("No data available for the donut chart.")
 """)
 
 md("""
