@@ -212,6 +212,12 @@ def make_grid_1d(
         Half-length of the spatial domain. The full period is 2L.
     N : int, default 256
         Number of grid points.
+    Ly : float, optional
+        2D only: half-length of the domain along y. Defaults to ``L``
+        (square domain). The domain is [−L, L) × [−Ly, Ly).
+    Ny : int, optional
+        2D only: number of grid points along y. Defaults to ``N`` for a
+        square domain, else ``round(N·Ly/L)`` (equal grid spacing).
 
     Returns
     -------
@@ -232,43 +238,62 @@ def make_grid_1d(
     return x, kx
 
 def make_grid_2d(
-    L: float = 10.0, 
-    N: int = 128
+    L: float = 10.0,
+    N: int = 128,
+    Ly: Optional[float] = None,
+    Ny: Optional[int] = None
 ) -> Tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     """
     Construct uniform periodic spatial grids and their associated FFT-ordered
-    angular frequency grids in two dimensions.
+    angular frequency grids in two dimensions, on a possibly *rectangular*
+    domain [−Lx, Lx) × [−Ly, Ly).
 
-    Both axes share the same half-length L and resolution N, yielding a
-    square domain [−L, L)² with N × N grid points.
-
-        x_i = −L + i·Δx,  y_j = −L + j·Δy,  Δx = Δy = 2L/N
-        kx_m = 2π · fftfreq(N, Δx),  ky_n = 2π · fftfreq(N, Δy)
+        x_i = −Lx + i·Δx,  Δx = 2Lx/Nx
+        y_j = −Ly + j·Δy,  Δy = 2Ly/Ny
+        kx_m = 2π · fftfreq(Nx, Δx),  ky_n = 2π · fftfreq(Ny, Δy)
 
     Parameters
     ----------
     L : float, default 10.0
-        Half-length of the spatial domain along each axis.
+        Half-length of the domain along x (this is "Lx"; the x-period is 2L).
     N : int, default 128
-        Number of grid points per axis.
+        Number of grid points along x (this is "Nx").
+    Ly : float, optional
+        2D only: half-length of the domain along y. Defaults to ``L``
+        (square domain). The domain is [−L, L) × [−Ly, Ly).
+    Ny : int, optional
+        2D only: number of grid points along y. Defaults to ``N`` for a
+        square domain, else ``round(N·Ly/L)`` (equal grid spacing).
+    Ly : float, optional
+        Half-length of the domain along y. Defaults to ``L`` (square domain).
+    Ny : int, optional
+        Number of grid points along y. If omitted: ``N`` when ``Ly`` is
+        None/equal to ``L``; otherwise ``round(N·Ly/L)`` so that the grid
+        spacing is the same in both directions (Δx ≈ Δy).
 
     Returns
     -------
-    x : ndarray, shape (N,)
-        Spatial coordinates along x.
-    y : ndarray, shape (N,)
-        Spatial coordinates along y.
-    kx : ndarray, shape (N,)
-        Angular frequency grid along x in FFT order.
-    ky : ndarray, shape (N,)
-        Angular frequency grid along y in FFT order.
+    x : ndarray, shape (Nx,)
+    y : ndarray, shape (Ny,)
+    kx : ndarray, shape (Nx,)
+    ky : ndarray, shape (Ny,)
 
     Examples
     --------
-    >>> x, y, kx, ky = make_grid_2d(L=5.0, N=64)
+    >>> x, y, kx, ky = make_grid_2d(L=5.0, N=64)                 # square
+    >>> x, y, kx, ky = make_grid_2d(L=5.0, N=64, Ly=2.5)         # 64 x 32
+    >>> x, y, kx, ky = make_grid_2d(L=5.0, N=64, Ly=2.5, Ny=48)  # 64 x 48
+
+    Notes
+    -----
+    To use the convention domain = [−Lx/2, Lx/2] × [−Ly/2, Ly/2] with Lx, Ly
+    the *full* lengths, pass ``L=Lx/2`` and ``Ly=Ly/2``.
     """
+    Ly_eff = L if Ly is None else Ly
+    if Ny is None:
+        Ny = N if Ly_eff == L else max(2, int(round(N * Ly_eff / L)))
     x, kx = make_grid_1d(L, N)
-    y, ky = make_grid_1d(L, N)
+    y, ky = make_grid_1d(Ly_eff, Ny)
     return x, y, kx, ky
 
 # ----------------------------------------------------------------------
@@ -278,7 +303,9 @@ def make_grid_2d(
 def make_grids(
     vars_x: List[Symbol], 
     L: float, 
-    N: int
+    N: int,
+    Ly: Optional[float] = None,
+    Ny: Optional[int] = None
 ) -> Tuple[
     Optional[NDArray[np.float64]],
     Optional[NDArray[np.float64]],
@@ -302,7 +329,17 @@ def make_grids(
     L : float
         Half-length of the spatial domain.
     N : int
-        Number of grid points per spatial axis.
+        Number of grid points along x.
+    Ly : float, optional
+        2D only: half-length of the domain along y. Defaults to ``L``
+        (square domain). The domain is [−L, L) × [−Ly, Ly).
+    Ny : int, optional
+        2D only: number of grid points along y. Defaults to ``N`` for a
+        square domain, else ``round(N·Ly/L)`` (equal grid spacing).
+    Ly : float, optional
+        2D only: half-length along y (default: ``L``).
+    Ny : int, optional
+        2D only: number of grid points along y (default: see `make_grid_2d`).
 
     Returns
     -------
@@ -326,7 +363,7 @@ def make_grids(
         x_grid, kx = make_grid_1d(L, N)
         return x_grid, None, x_grid, None, kx, None, (x_grid, kx)
     elif dim == 2:
-        x_grid, y_grid, kx, ky = make_grid_2d(L, N)
+        x_grid, y_grid, kx, ky = make_grid_2d(L, N, Ly, Ny)
         X, Y = np.meshgrid(x_grid, y_grid, indexing='ij')
         return X, Y, x_grid, y_grid, kx, ky, (x_grid, y_grid, kx, ky)
     else:
@@ -678,6 +715,8 @@ def solve_first_order(
     order: int = 3,
     L: float = 10.0,
     N: int = 256,
+    Ly: Optional[float] = None,
+    Ny: Optional[int] = None,
     apply_kwargs: Optional[Dict[str, Any]] = None,
     save_every: int = 1,
     quantization: str = 'kohn-nirenberg',
@@ -717,6 +756,12 @@ def solve_first_order(
         Half-length of the periodic spatial domain.
     N : int, default 256
         Number of grid points per spatial axis.
+    Ly : float, optional
+        2D only: half-length of the domain along y. Defaults to ``L``
+        (square domain). The domain is [−L, L) × [−Ly, Ly).
+    Ny : int, optional
+        2D only: number of grid points along y. Defaults to ``N`` for a
+        square domain, else ``round(N·Ly/L)`` (equal grid spacing).
     apply_kwargs : dict, optional
         Extra keyword arguments forwarded to `prop.apply()` at every
         step (e.g. `boundary_condition`, `freq_window`, `clamp`).
@@ -767,7 +812,7 @@ def solve_first_order(
     ...                                     dt=0.01, n_steps=100, N=256)
     """
     apply_kwargs = dict(apply_kwargs or {})
-    X, Y, x, y_grid, kx, ky, grids = _make_grids(vars_x, L, N)
+    X, Y, x, y_grid, kx, ky, grids = _make_grids(vars_x, L, N, Ly, Ny)
 
     prop, is_matrix, size = build_propagator(
         s_expr, vars_x, dt, order=order,
@@ -916,6 +961,8 @@ def solve_second_order(
     order: int = 3,
     L: float = 10.0,
     N: int = 256,
+    Ly: Optional[float] = None,
+    Ny: Optional[int] = None,
     apply_kwargs: Optional[Dict[str, Any]] = None,
     save_every: int = 1,
     quantization: str = 'kohn-nirenberg',
@@ -1066,7 +1113,7 @@ def solve_second_order(
 
         t, U_full, grids = solve_first_order(
             M, vars_x, f_combined, dt, n_steps, order=order,
-            L=L, N=N, apply_kwargs=apply_kwargs, save_every=save_every,
+            L=L, N=N, Ly=Ly, Ny=Ny, apply_kwargs=apply_kwargs, save_every=save_every,
             quantization=quantization, apply_backend=apply_backend, do_simplify=do_simplify
         )
 
@@ -1081,7 +1128,7 @@ def solve_second_order(
 
     # -- scheme == 'leapfrog' (kick-drift-kick / Störmer-Verlet) --------
     apply_kwargs = dict(apply_kwargs or {})
-    X, Y, x, y_grid, kx, ky, grids = _make_grids(vars_x, L, N)
+    X, Y, x, y_grid, kx, ky, grids = _make_grids(vars_x, L, N, Ly, Ny)
 
     if is_matrix:
         S_mat = Matrix(s_expr)
@@ -1153,6 +1200,8 @@ def solve_matrix_field(
     order: int = 3,
     L: float = 10.0,
     N: int = 256,
+    Ly: Optional[float] = None,
+    Ny: Optional[int] = None,
     apply_kwargs: Optional[Dict[str, Any]] = None,
     save_every: int = 1,
     quantization: str = 'kohn-nirenberg',
@@ -1195,6 +1244,12 @@ def solve_matrix_field(
         Half-width of the spatial domain. Default 10.0.
     N : int, optional
         Number of grid points per axis. Default 256.
+    Ly : float, optional
+        2D only: half-length of the domain along y. Defaults to ``L``
+        (square domain). The domain is [−L, L) × [−Ly, Ly).
+    Ny : int, optional
+        2D only: number of grid points along y. Defaults to ``N`` for a
+        square domain, else ``round(N·Ly/L)`` (equal grid spacing).
     apply_kwargs : dict, optional
         Extra keyword arguments forwarded to `apply_matrix_field`.
     save_every : int, optional
@@ -1239,7 +1294,7 @@ def solve_matrix_field(
         N×N field.
     """
     apply_kwargs = dict(apply_kwargs or {})
-    X, Y, x, y_grid, kx, ky, grids = _make_grids(vars_x, L, N)
+    X, Y, x, y_grid, kx, ky, grids = _make_grids(vars_x, L, N, Ly, Ny)
 
     prop, is_matrix, size = build_propagator(
         s_expr, vars_x, dt, order=order,
@@ -1277,6 +1332,8 @@ def solve_sylvester_field(
     splitting: str = 'strang',
     L: float = 10.0,
     N: int = 256,
+    Ly: Optional[float] = None,
+    Ny: Optional[int] = None,
     apply_kwargs: Optional[Dict[str, Any]] = None,
     save_every: int = 1,
     quantization: str = 'kohn-nirenberg',
@@ -1339,6 +1396,12 @@ def solve_sylvester_field(
         Half-width of the spatial domain. Default 10.0.
     N : int, optional
         Number of grid points per axis. Default 256.
+    Ly : float, optional
+        2D only: half-length of the domain along y. Defaults to ``L``
+        (square domain). The domain is [−L, L) × [−Ly, Ly).
+    Ny : int, optional
+        2D only: number of grid points along y. Defaults to ``N`` for a
+        square domain, else ``round(N·Ly/L)`` (equal grid spacing).
     apply_kwargs : dict, optional
         Extra keyword arguments forwarded to `apply_matrix_field` and
         `apply_matrix_field_right`.
@@ -1387,7 +1450,7 @@ def solve_sylvester_field(
         raise ValueError("splitting must be 'lie' or 'strang'.")
 
     apply_kwargs = dict(apply_kwargs or {})
-    X, Y, x, y_grid, kx, ky, grids = _make_grids(vars_x, L, N)
+    X, Y, x, y_grid, kx, ky, grids = _make_grids(vars_x, L, N, Ly, Ny)
 
     prop_Q_full, is_matrix_Q, size_Q = build_propagator(
         Q_expr, vars_x, -dt, order=order,
@@ -1446,6 +1509,8 @@ def solve_ricci_flow_conformal_2d(
     order: int = 3,
     L: float = 8.0,
     N: int = 64,
+    Ly: Optional[float] = None,
+    Ny: Optional[int] = None,
     save_every: int = 1,
     quantization: str = 'kohn-nirenberg',
     apply_backend: str = 'peetre',
@@ -1509,6 +1574,12 @@ def solve_ricci_flow_conformal_2d(
         Default 8.0.
     N : int, optional
         Number of grid points per axis. Default 64.
+    Ly : float, optional
+        2D only: half-length of the domain along y. Defaults to ``L``
+        (square domain). The domain is [−L, L) × [−Ly, Ly).
+    Ny : int, optional
+        2D only: number of grid points along y. Defaults to ``N`` for a
+        square domain, else ``round(N·Ly/L)`` (equal grid spacing).
     save_every : int, optional
         Save every `save_every` steps (plus the final step and `t=0`).
         Default 1.
@@ -1535,7 +1606,7 @@ def solve_ricci_flow_conformal_2d(
     x_s, y_s, xi_s, eta_s = symbols('x y xi eta', real=True)
     lap_symbol = -(xi_s**2 + eta_s**2)
 
-    x_grid, y_grid, kx, ky = make_grid_2d(L, N)
+    x_grid, y_grid, kx, ky = make_grid_2d(L, N, Ly, Ny)
     X, Y = np.meshgrid(x_grid, y_grid, indexing='ij')
     KX, KY = np.meshgrid(kx, ky, indexing='ij')
     K2 = KX**2 + KY**2  # |xi|^2 + |eta|^2, i.e. -lap_symbol on this grid
