@@ -1447,13 +1447,24 @@ def test_composition_and_commutator():
 
 def test_adjoint_and_self_adjoint():
     x, xi = symbols('x xi', real=True)
-    # xi^2 est auto-adjoint
+
+    # xi^2 is self-adjoint
     op = PseudoDifferentialOperator(expr=xi**2, vars_x=[x], mode='symbol')
     assert op.is_self_adjoint() is True
-    
-    # Votre implémentation considère également x*xi comme auto-adjoint
+
+    # x*D is not: (x D)* = x D - i
     op_not = PseudoDifferentialOperator(expr=x*xi, vars_x=[x], mode='symbol')
-    assert op_not.is_self_adjoint() is True  # Ajusté à True
+    assert simplify(op_not.formal_adjoint() - (x*xi - I)) == 0
+    assert op_not.is_self_adjoint() is False
+
+    # the symmetrized operator (x D + D x)/2 is
+    op_sym = PseudoDifferentialOperator(expr=x*xi - I/2, vars_x=[x], mode='symbol')
+    assert op_sym.is_self_adjoint() is True
+
+    # in Weyl quantization, a real symbol gives a self-adjoint operator
+    op_weyl = PseudoDifferentialOperator(expr=x*xi, vars_x=[x], mode='symbol',
+                                         quantization='weyl')
+    assert op_weyl.is_self_adjoint() is True
 
 def test_inverses_asymptotic_1d():
     x, xi = symbols('x xi', real=True)

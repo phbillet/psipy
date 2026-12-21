@@ -1566,7 +1566,7 @@ class PseudoDifferentialOperator:
                     b_deg = total - a_deg
                     for alpha in _mi_all(a_deg, dim):
                         for beta in _mi_all(b_deg, dim):
-                            coeff = (1j / 2) ** total * (-1) ** b_deg
+                            coeff = (1j / 2) ** total * (-1) ** a_deg
                             coeff /= _mi_factorial(alpha) * _mi_factorial(beta)
                             dp = _mi_diff(_mi_diff(p, xi_vars, alpha), x_vars, beta)
                             dq = _mi_diff(_mi_diff(q, x_vars, alpha), xi_vars, beta)
@@ -3521,7 +3521,7 @@ class PseudoDifferentialOperator:
         """
         return self._asymptotic_inverse(order, side='left')
 
-    def formal_adjoint(self):
+    def formal_adjoint(self, order=6):
         """
         Compute the formal adjoint symbol P* of the pseudo-differential operator.
 
@@ -3540,10 +3540,15 @@ class PseudoDifferentialOperator:
         - In 2D, the expansion is radial in |ξ| = sqrt(ξ² + η²).
         - This method ensures symbolic simplifications for readability and efficiency.
         """
-        xi_vars = self._peetre_frequency_symbols()
-        expansion_var = xi_vars[0] if self.dim == 1 else sqrt(sum(v**2 for v in xi_vars))
         p_star = conjugate(self.symbol)
-        return simplify(series(p_star, expansion_var, oo, n=6).removeO())
+        if self.quantization == 'weyl':
+            return simplify(p_star)
+        xi_vars = self._peetre_frequency_symbols()
+        result = p_star
+        for alpha in _mi_upto(order, self.dim):
+            dp = _mi_diff(_mi_diff(p_star, xi_vars, alpha), self.vars_x, alpha)
+            result += (-I) ** sum(alpha) / _mi_factorial(alpha) * dp
+        return simplify(result)
 
     def fractional_power(self, alpha, order=1, method='symbolic', x_grid=None, L=None, N=None):
         """
