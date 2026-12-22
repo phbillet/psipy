@@ -274,7 +274,7 @@ def kohn_nirenberg_fft(
     dim: int = 1,
     y_grid: Optional[np.ndarray] = None,
     ky: Optional[np.ndarray] = None,
-    freq_window: Optional[str] = 'gaussian',
+    freq_window: Optional[str] = None,
     clamp: float = 1e6,
     space_window: bool = False,
     is_spatial: Optional[bool] = None,
@@ -698,7 +698,7 @@ def kohn_nirenberg_nonperiodic(
     x_grid: Union[np.ndarray, Tuple[np.ndarray, np.ndarray]],
     xi_grid: Union[np.ndarray, Tuple[np.ndarray, np.ndarray]],
     symbol_func: Callable[..., np.ndarray],
-    freq_window: Optional[str] = 'gaussian',
+    freq_window: Optional[str] = None,
     clamp: float = 1e6,
     space_window: bool = False,
     is_spatial: Optional[bool] = None,
@@ -2029,7 +2029,7 @@ def apply_nufft_1d(
     dx: float,
     dxi: float,
     eps: float = 1e-12,
-    freq_window: Optional[str] = "gaussian",
+    freq_window: Optional[str] = None,
 ) -> np.ndarray:
     """
     Apply the pseudo-differential operator Op(p_joint) via the 1D NUFFT tier.
@@ -2100,7 +2100,7 @@ def apply_nufft_2d(
     dxi: float,
     deta: float,
     eps: float = 1e-12,
-    freq_window: Optional[str] = "gaussian",
+    freq_window: Optional[str] = None,
 ) -> np.ndarray:
     """
     Apply the pseudo-differential operator Op(p_joint) via the 2D NUFFT tier.
@@ -2193,7 +2193,7 @@ def _apply_1d_piece_rows(
     d_axis: float,
     dk_axis: float,
     along_axis: int,
-    freq_window: Optional[str] = "gaussian",
+    freq_window: Optional[str] = None,
 ) -> np.ndarray:
     """
     Apply 1D NUFFT pieces row-by-row for the 2D axis-separable tier.

@@ -719,7 +719,7 @@ class PseudoDifferentialOperator:
             y_grid: Optional[np.ndarray] = None,
             ky: Optional[np.ndarray] = None,
             dealiasing_mask: Optional[np.ndarray] = None,
-            freq_window: Optional[str] = 'gaussian',
+            freq_window: Optional[str] = None,
             clamp: float = 1e6,
             space_window: bool = False,
             weyl_order: int = 4,
@@ -1139,7 +1139,7 @@ class PseudoDifferentialOperator:
             y_grid: Optional[np.ndarray] = None,
             ky: Optional[np.ndarray] = None,
             dealiasing_mask: Optional[np.ndarray] = None,
-            freq_window: Optional[str] = 'gaussian',
+            freq_window: Optional[str] = None,
             clamp: float = 1e6,
             space_window: bool = False,
         ) -> np.ndarray:
@@ -2094,7 +2094,7 @@ class PseudoDifferentialOperator:
             y_grid: Optional[np.ndarray] = None,
             ky: Optional[np.ndarray] = None,
             use_cache: bool = True,
-            freq_window: Optional[str] = 'gaussian',
+            freq_window: Optional[str] = None,
         ) -> Optional[np.ndarray]:
         """
         Apply the NUFFT joint-residual backend to the field u.
@@ -2348,7 +2348,7 @@ class PseudoDifferentialOperator:
             joint_num_samples: int = 10000,
             joint_seed: int = 42,
             use_cache: bool = True,
-            freq_window: Optional[str] = "gaussian",
+            freq_window: Optional[str] = None,
             clamp: float = 1e6,
             space_window: bool = False,
         ) -> np.ndarray:
@@ -2565,8 +2565,8 @@ class PseudoDifferentialOperator:
                     dim=self.dim, y_grid=y_grid, ky=ky,
                     freq_window=freq_window, clamp=clamp,
                     space_window=space_window,
-                    dealiasing_mask=dealiasing_mask,
-                    is_spatial=is_spatial if not space_window else None,
+                    dealiasing_mask=_dealiasing_mask,
+                    is_spatial=True if not space_window else None,
                 )
             else:
                 xg = x_grid if self.dim == 1 else (x_grid, y_grid)
@@ -2575,7 +2575,7 @@ class PseudoDifferentialOperator:
                     u, xg, kg, symbol_func,
                     freq_window=freq_window, clamp=clamp,
                     space_window=space_window, is_spatial=True,
-                    dealiasing_mask=dealiasing_mask, 
+                    dealiasing_mask=_dealiasing_mask, 
                 )
     
         elif rep_type == "aaa_unfit":
@@ -3056,7 +3056,7 @@ class PseudoDifferentialOperator:
         y_grid=None,
         ky=None,
         dealiasing_mask=None,
-        freq_window="gaussian",
+        freq_window=None,
         clamp=1e6,
         space_window=False,
         weyl_order=4,
@@ -4734,14 +4734,14 @@ class PseudoDifferentialOperator:
         """
         p = self.symbol
         p_star = self.formal_adjoint()
-        return simplify(p - p_star).equals(0)
+        return simplify(p - p_star).equals(0) is True
 
     """
     They implement the asymptotic conversion between Weyl and Kohn-Nirenberg
     quantizations via the exponential operator series:
     
-        Weyl -> KN :  a_KN   = exp(+i/2 * d_x d_xi) a_Weyl
-        KN -> Weyl :  a_Weyl = exp(-i/2 * d_x d_xi) a_KN
+        Weyl -> KN :  a_KN   = exp(-i/2 * d_x d_xi) a_Weyl
+        KN -> Weyl :  a_Weyl = exp(+i/2 * d_x d_xi) a_KN
     
     In 1D, d_x d_xi is the simple cross-derivative operator.
     In 2D, it splits as:

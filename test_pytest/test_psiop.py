@@ -4989,3 +4989,67 @@ def test_apply_valid_inputs_pass():
     result = op.apply(u, x_grid, kx, boundary_condition='periodic',
                       freq_window=None, clamp=np.inf)
     assert result.shape == u.shape
+
+"""Regression tests for the Weyl sign, formal adjoint, default window and AAA fixes."""
+import warnings
+import numpy as np
+import pytest
+from sympy import symbols, simplify, I
+from psiop import PseudoDifferentialOperator as Op
+
+x, xi, y, eta = symbols('x xi y eta', real=True)
+
+
+def _grid(n=64, L=3.0):
+    g = np.linspace(-L, L, n, endpoint=False)
+    return g, 2*np.pi*np.fft.fftfreq(n, g[1]-g[0])
+
+
+def test_weyl_composition_sign():
+    X, K = Op(x, [x]), Op(xi, [x])
+    assert simplify(X.compose_asymptotic(K, order=1, mode='weyl') - (x*xi + I/2)) == 0
+    assert simplify(K.compose_asymptotic(X, order=1, mode='weyl') - (x*xi - I/2)) == 0
+
+
+@pytest.mark.parametrize("mode", ["weyl", None])
+def test_commutator_x_xi(mode):
+    kw = {'mode': 'weyl'} if mode else {}
+    assert simplify(Op(x, [x]).commutator_symbolic(Op(xi, [x]), order=1, **kw) - I) == 0
+
+
+def test_kn_adjoint():
+    op = Op(x*xi, [x])
+    assert simplify(op.formal_adjoint() - (x*xi - I)) == 0
+    assert op.is_self_adjoint() is False
+    assert Op(x*xi - I/2, [x]).is_self_adjoint() is True
+    assert Op(xi**2, [x]).is_self_adjoint() is True
+
+
+def test_weyl_adjoint():
+    assert Op(x*xi, [x], quantization='weyl').is_self_adjoint() is True
+
+
+def test_kn_adjoint_2d():
+    adj = Op(x*xi + y*eta, [x, y]).formal_adjoint()
+    assert simplify(adj - (x*xi + y*eta - 2*I)) == 0
+
+
+@pytest.mark.parametrize("backend", ["direct", "peetre"])
+def test_identity_not_damped_by_default(backend):
+    g, k = _grid(512, 8.0)
+    u = np.exp(-g**2)*np.exp(1j*k[int(0.75*256)]*g)
+    v = Op(1 + 0*xi, [x]).apply(u, g, k, backend=backend)
+    assert np.linalg.norm(v-u) <= 1e-10*np.linalg.norm(u)
+
+
+@pytest.mark.parametrize("bc", ["periodic", "nonperiodic"])
+@pytest.mark.parametrize("backend", ["aaa", "auto"])
+def test_aaa_joint_matches_direct(bc, backend):
+    g, k = _grid()
+    u = np.exp(-g**2)
+    op = Op(1/(x**2 + xi**2 + 50), [x])
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message="(?s).*Falling back")
+        got = op.apply_peetre(u, g, k, boundary_condition=bc, joint_backend=backend)
+    ref = op.apply(u, g, k, boundary_condition=bc, backend='direct')
+    assert np.linalg.norm(got-ref) <= 1e-5*np.linalg.norm(ref)
