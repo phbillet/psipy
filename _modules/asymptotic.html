@@ -1052,7 +1052,7 @@
             <span class="c1"># Physical interpretation: If the amplitude has negative curvature along</span>
             <span class="c1"># directions where the phase is flat (small eigenvalues of H), this term</span>
             <span class="c1"># can become significant.</span>
-            <span class="n">term_amp</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s1">'ij,ij-&gt;'</span><span class="p">,</span> <span class="n">H_inv</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">hess_amp</span><span class="p">)</span>
+            <span class="n">term_amp</span> <span class="o">=</span> <span class="o">-</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s1">'ij,ij-&gt;'</span><span class="p">,</span> <span class="n">H_inv</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">hess_amp</span><span class="p">)</span>
             
             <span class="c1"># ------------------------------------------------------------------------</span>
             <span class="c1"># Term 2: Mixed Amplitude-Phase Contribution</span>
@@ -1069,7 +1069,7 @@
             <span class="c1"># </span>
             <span class="c1"># Physical interpretation: If amplitude increases along directions where </span>
             <span class="c1"># phase has strong cubic nonlinearity, this coupling enhances the contribution</span>
-            <span class="n">term_mix</span> <span class="o">=</span> <span class="o">-</span><span class="mf">0.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">H_inv</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">grad_amp</span><span class="p">),</span> <span class="n">V</span><span class="p">)</span>
+            <span class="n">term_mix</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">H_inv</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">grad_amp</span><span class="p">),</span> <span class="n">V</span><span class="p">)</span>
             
             <span class="c1"># ------------------------------------------------------------------------</span>
             <span class="c1"># Term 3: Pure Phase Anharmonicity</span>
@@ -1099,7 +1099,9 @@
             <span class="c1"># - Combinatorial factors in the Taylor expansion</span>
             <span class="c1"># - Symmetry factors of Feynman diagrams (vertex permutations)</span>
             <span class="c1"># - Wick's theorem for Gaussian integrals</span>
-            <span class="n">term_phase</span> <span class="o">=</span> <span class="p">(</span><span class="n">cp</span><span class="o">.</span><span class="n">amplitude_value</span> <span class="o">/</span> <span class="mf">24.0</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="mf">5.0</span> <span class="o">*</span> <span class="n">S3</span> <span class="o">-</span> <span class="mf">3.0</span> <span class="o">*</span> <span class="n">S4</span><span class="p">)</span>
+            <span class="c1"># Dumbbell contraction V^T H^-1 V (distinct from the theta graph S3 for n &gt; 1)</span>
+            <span class="n">VGV</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">real</span><span class="p">(</span><span class="n">V</span> <span class="o">@</span> <span class="n">H_inv</span> <span class="o">@</span> <span class="n">V</span><span class="p">))</span> <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">isrealobj</span><span class="p">(</span><span class="n">H_inv</span><span class="p">)</span> <span class="ow">and</span> <span class="n">np</span><span class="o">.</span><span class="n">isrealobj</span><span class="p">(</span><span class="n">V</span><span class="p">)</span> <span class="k">else</span> <span class="n">V</span> <span class="o">@</span> <span class="n">H_inv</span> <span class="o">@</span> <span class="n">V</span>
+            <span class="n">term_phase</span> <span class="o">=</span> <span class="p">(</span><span class="n">cp</span><span class="o">.</span><span class="n">amplitude_value</span> <span class="o">/</span> <span class="mf">24.0</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="mf">3.0</span> <span class="o">*</span> <span class="n">S4</span> <span class="o">-</span> <span class="mf">3.0</span> <span class="o">*</span> <span class="n">VGV</span> <span class="o">-</span> <span class="mf">2.0</span> <span class="o">*</span> <span class="n">S3</span><span class="p">)</span>
             
             <span class="c1"># Sum all three correction contributions</span>
             <span class="n">correction_factor</span> <span class="o">=</span> <span class="n">term_amp</span> <span class="o">+</span> <span class="n">term_mix</span> <span class="o">+</span> <span class="n">term_phase</span>
