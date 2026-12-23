@@ -271,6 +271,7 @@ def find_critical_points_numerical(
     tolerance: float = 1e-6,
     domain: Optional[List[Tuple[float, float]]] = None,
     cluster_tol: float = 1e-4,
+    jac=None,
 ) -> List[np.ndarray]:
     """
     Shared numerical kernel for locating critical points where ∇φ = 0.
@@ -308,12 +309,43 @@ def find_critical_points_numerical(
         g = np.asarray(grad_func(*x), dtype=float)
         return float(np.dot(g, g))
 
+    from scipy.optimize import root as _root_newton
     raw = []
     for guess in initial_guesses:
+        # Fast path (optional): Newton/hybr on grad(phi) = 0 with the analytic Jacobian
+        # (= Hessian of phi).  One cheap solve per guess instead of an L-BFGS-B run that
+        # estimates the gradient of |grad phi|^2 by finite differences (~50 evaluations/step).
+        if jac is not None:
+            try:
+                sol = _root_newton(lambda z: np.asarray(grad_func(*z), dtype=float), guess,
+                                   jac=lambda z: np.asarray(jac(*z), dtype=float),
+                                   method='hybr', tol=1e-13)
+                xn = sol.x
+                if np.linalg.norm(np.asarray(grad_func(*xn), dtype=float)) < 1e-9:
+                    if domain is None or all(lo <= xi <= hi
+                                             for xi, (lo, hi) in zip(xn, domain)):
+                        raw.append(xn)
+                    continue
+            except Exception:
+                pass
         try:
             res = minimize(objective, guess, tol=tolerance, method='L-BFGS-B')
             if res.success and res.fun < tolerance:
                 xc = res.x
+                # Polish with a root solve on the gradient itself: minimising |grad|^2 stops
+                # at |grad|^2 ~ tol, which scatters one critical point by ~sqrt(tol)/lambda and
+                # defeats the deduplication below (the same point was counted several times).
+                try:
+                    from scipy.optimize import root as _root
+                    sol = _root(lambda z: np.asarray(grad_func(*z), dtype=float), xc,
+                                method='hybr', tol=1e-13)
+                    # judge the result by the final gradient, not by sol.success: 'hybr' often
+                    # reports failure after having reached machine precision
+                    if np.linalg.norm(
+                            np.asarray(grad_func(*sol.x), dtype=float)) < 1e-9:
+                        xc = sol.x
+                except Exception:
+                    pass
                 if domain is not None:
                     if not all(lo <= xi <= hi for xi, (lo, hi) in zip(xc, domain)):
                         continue
@@ -1067,7 +1099,7 @@ class CausticFunctions:
         Uniform approximation near a fold caustic (A2).
 
         Formula (Duistermaat 1974, eq. 2.4):
-            u(x) = 2√π · ε^{1/6} · a_c · |dJ/ds|^{-1/2} · Ai(-ε^{-2/3} (x - x_c)) · exp(i S_c / ε)
+            u(x) = 2√π · ε^{-1/6} · a_c · |dJ/ds|^{-1/2} · Ai(-ε^{-2/3} (x - x_c)) · exp(i S_c / ε)
 
         Parameters
         ----------
@@ -1084,7 +1116,7 @@ class CausticFunctions:
         """
         zeta = -(x - x_c) / epsilon**(2/3)
         prefactor = (2 * np.sqrt(np.pi)
-                     * epsilon**(1/6)
+                     * epsilon**(-1/6)
                      * a_c
                      / np.sqrt(abs(dJ_ds) + 1e-30))
         return prefactor * CausticFunctions.airy_Ai(zeta) * np.exp(1j * S_c / epsilon)
@@ -1112,6 +1144,10 @@ class CausticFunctions:
         -------
         complex
         """
+        # The phase gradient reaches 4T^3 + 2|x|T + |y| at the ends: sample finely enough
+        # (step <= 1/max|phase'|) or the trapezoid rule is aliased.
+        w_max = 4*t_range**3 + 2*abs(x)*t_range + abs(y)
+        n_pts = max(n_pts, int(2*t_range*w_max) + 1)
         t  = np.linspace(-t_range, t_range, n_pts)
         dt = t[1] - t[0]
         phase = t**4 + x * t**2 + y * t
@@ -1176,6 +1212,8 @@ class CausticFunctions:
         -------
         complex
         """
+        w_max = 5*t_range**4 + 3*abs(x)*t_range**2 + 2*abs(y)*t_range + abs(z)
+        n_pts = max(n_pts, int(2*t_range*w_max) + 1)
         t = np.linspace(-t_range, t_range, n_pts)
         dt = t[1] - t[0]
         phase = t**5 + x * t**3 + y * t**2 + z * t
@@ -1367,4 +1405,3 @@ def plot_caustic_events(ray_bundle: List[Dict],
     ax.grid(True, alpha=0.3)
     plt.tight_layout()
     plt.show()
-

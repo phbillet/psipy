@@ -942,7 +942,7 @@ class StationaryPhaseEvaluator:
             # Physical interpretation: If the amplitude has negative curvature along
             # directions where the phase is flat (small eigenvalues of H), this term
             # can become significant.
-            term_amp = 0.5 * np.einsum('ij,ij->', H_inv, cp.hess_amp)
+            term_amp = -0.5 * np.einsum('ij,ij->', H_inv, cp.hess_amp)
             
             # ------------------------------------------------------------------------
             # Term 2: Mixed Amplitude-Phase Contribution
@@ -959,7 +959,7 @@ class StationaryPhaseEvaluator:
             # 
             # Physical interpretation: If amplitude increases along directions where 
             # phase has strong cubic nonlinearity, this coupling enhances the contribution
-            term_mix = -0.5 * np.dot(np.dot(H_inv, cp.grad_amp), V)
+            term_mix = 0.5 * np.dot(np.dot(H_inv, cp.grad_amp), V)
             
             # ------------------------------------------------------------------------
             # Term 3: Pure Phase Anharmonicity
@@ -989,7 +989,9 @@ class StationaryPhaseEvaluator:
             # - Combinatorial factors in the Taylor expansion
             # - Symmetry factors of Feynman diagrams (vertex permutations)
             # - Wick's theorem for Gaussian integrals
-            term_phase = (cp.amplitude_value / 24.0) * (5.0 * S3 - 3.0 * S4)
+            # Dumbbell contraction V^T H^-1 V (distinct from the theta graph S3 for n > 1)
+            VGV = float(np.real(V @ H_inv @ V)) if np.isrealobj(H_inv) and np.isrealobj(V) else V @ H_inv @ V
+            term_phase = (cp.amplitude_value / 24.0) * (3.0 * S4 - 3.0 * VGV - 2.0 * S3)
             
             # Sum all three correction contributions
             correction_factor = term_amp + term_mix + term_phase

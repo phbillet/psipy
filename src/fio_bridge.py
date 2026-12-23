@@ -345,7 +345,8 @@ class FourierIntegralOperator:
         # integration dimension (dim_y + dim_θ). For a 1D psiOp n=2,
         # giving (2π/λ). The FIO prefactor (2π)^{-n_θ} yields 1/λ — one
         # power of λ too small. Correct: fio_norm = λ / (2π)^{n_θ}.
-        fio_norm   = self.lam * (2.0 * np.pi) ** (-self.dim_theta)
+        # (2*pi*hbar)^(-d) with hbar = 1/lam: one factor lam/(2 pi) per dimension
+        fio_norm   = (self.lam / (2.0 * np.pi)) ** self.dim_theta
 
         total    = 0j
         contribs = []
@@ -512,11 +513,13 @@ class PsiOpFIOBridge(FourierIntegralOperator):
         y_range     : Tuple[float, float] = (-6.0,  6.0),
         tol_grad    : float = 1e-6,
         verbose     : bool  = False,
+        fast_path   : bool  = True,
     ):
         if op.dim not in (1, 2):
             raise ValueError("PsiOpFIOBridge supports only 1D and 2D psiOps.")
 
         self.op        = op
+        self.fast_path = fast_path   # closed-form critical point (see _analytic_point)
         self.n_guesses = n_guesses
         self.xi_range  = xi_range
         self.y_range   = y_range
@@ -619,6 +622,18 @@ class PsiOpFIOBridge(FourierIntegralOperator):
     #  WKB-dependent precomputation  (runs once per unique WKB expression)
     # ─────────────────────────────────────────────────────────────────────
 
+    def _symbol_at(self, obs, ys):
+        """Symbol with its spatial variables replaced according to the quantization of ``self.op``:
+        Kohn-Nirenberg (left):  p(x, xi)            -> symbol evaluated at the OBSERVATION point x
+        Weyl                 :  p((x + y)/2, xi)    -> symbol evaluated at the midpoint.
+        (Evaluating it at the integration variable y, as before, is the *right* quantization:
+        identical at leading order but different at order 1/lambda.)"""
+        if getattr(self.op, 'quantization', 'kn') == 'weyl':
+            args = [(o + y) / 2 for o, y in zip(obs, ys)]
+        else:
+            args = list(obs)
+        return self.op.symbol.subs(dict(zip(self.op.vars_x, args)), simultaneous=True)
+
     def _precompute_wkb(
         self,
         u_phase_sym : Expr,
@@ -664,7 +679,7 @@ class PsiOpFIOBridge(FourierIntegralOperator):
             phi = (x_p - y_sym) * xi_sym + u_phase_sym
 
             # Full parametric amplitude  a(y, ξ) = p(y, ξ) · a_u(y)
-            p_at_y = self.op.symbol.subs(op_x, y_sym)
+            p_at_y = self._symbol_at([x_p], [y_sym])
             amp    = p_at_y * u_amp_sym
 
             lv = (y_sym, xi_sym, x_p)   # lambdify signature
@@ -678,7 +693,7 @@ class PsiOpFIOBridge(FourierIntegralOperator):
             phi = ((x_p  - y1) * xi1
                  + (x_p2 - y2) * xi2
                  + u_phase_sym)
-            p_at_y = self.op.symbol.subs({op_x1: y1, op_x2: y2})
+            p_at_y = self._symbol_at([x_p, x_p2], [y1, y2])
             amp    = p_at_y * u_amp_sym
 
             lv = (y1, y2, xi1, xi2, x_p, x_p2)
@@ -721,6 +736,14 @@ class PsiOpFIOBridge(FourierIntegralOperator):
             except Exception:
                 pass
 
+        # ── grad S_u as a numpy callable (both dimensions) for the closed-form critical point
+        self._gradS_fn = None
+        try:
+            ys = list(vars_int[:len(vars_int) // 2])
+            self._gradS_fn = lambdify(ys, [diff(u_phase_sym, v) for v in ys], 'numpy')
+        except Exception:
+            pass
+
         # ── Re-resolve integration method with the full symbol ────────────
         probe_phi = phi.subs(x_p, 0.0)
         probe_ana = Analyzer(probe_phi, amp, list(vars_int),
@@ -738,6 +761,38 @@ class PsiOpFIOBridge(FourierIntegralOperator):
     # ─────────────────────────────────────────────────────────────────────
     #  Per-point helpers  (pure numerics, zero SymPy)
     # ─────────────────────────────────────────────────────────────────────
+
+    def _analytic_point(self, analyzer):
+        """Closed-form critical point of  phi = (x - y).xi + S_u(y).
+
+        d phi/d xi = x - y = 0  and  d phi/d y = -xi + grad S_u(y) = 0 give the UNIQUE point
+        y_c = x,  xi_c = grad S_u(x): no search is needed.  Returns ``None`` when it cannot be
+        trusted (caller then falls back to the numerical search), ``[]`` when it lies outside
+        the integration domain (same outcome as the numerical search: no contribution)."""
+        if self._gradS_fn is None:
+            return None
+        try:
+            xo = np.asarray(analyzer._xv_tuple, dtype=float)
+            xi_c = np.atleast_1d(np.asarray(self._gradS_fn(*xo), dtype=float)).ravel()
+            pt = np.concatenate([xo, xi_c])
+            if not np.all(np.isfinite(pt)):
+                return None
+            g = np.asarray(analyzer.func_grad(*pt), dtype=float)
+            if np.linalg.norm(g) > 1e-8 * max(1.0, np.linalg.norm(pt)):
+                return None
+            dom = analyzer.domain
+            if dom is not None and not all(lo <= v <= hi for v, (lo, hi) in zip(pt, dom)):
+                return []
+            return [pt]
+        except Exception:
+            return None
+
+    def _find_critical_points(self, analyzer, guesses):
+        if self.fast_path:
+            pts = self._analytic_point(analyzer)
+            if pts is not None:
+                return pts
+        return super()._find_critical_points(analyzer, guesses)
 
     def _make_guesses_fast(self, x_val_f: float) -> List[np.ndarray]:
         """
@@ -799,7 +854,7 @@ class PsiOpFIOBridge(FourierIntegralOperator):
         if self.op.dim == 1:
             y_sym, xi_sym = self.vars_int
             phase  = (float(x_val) - y_sym) * xi_sym + u_phase_sym
-            p_at_y = self.op.symbol.subs(self.op.vars_x[0], y_sym)
+            p_at_y = self._symbol_at([float(x_val)], [y_sym])
             amp    = p_at_y * u_amp_sym
             domain = [self.y_range, self.xi_range]
         else:
@@ -808,7 +863,7 @@ class PsiOpFIOBridge(FourierIntegralOperator):
             x1, x2   = float(x_val[0]), float(x_val[1])
             phase    = (x1 - y1) * xi1 + (x2 - y2) * xi2 + u_phase_sym
             ox, oy   = self.op.vars_x
-            p_at_y   = self.op.symbol.subs({ox: y1, oy: y2})
+            p_at_y   = self._symbol_at([x1, x2], [y1, y2])
             amp      = p_at_y * u_amp_sym
             domain   = [self.y_range, self.y_range,
                         self.xi_range, self.xi_range]
@@ -1064,6 +1119,7 @@ class _BoundAnalyzer:
             initial_guesses=initial_guesses,
             tolerance=self.tolerance,
             domain=self.domain,
+            jac=self.func_hess,
         )
 
     # ── CriticalPoint construction  (numpy only) ─────────────────────────
