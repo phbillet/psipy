@@ -267,18 +267,35 @@ derivatives and phase anharmonicity (cubic/quartic tensors) is also
 computed.</p>
 </dd>
 <dt><strong>Saddle-point / steepest descent</strong> (φ complex)</dt><dd><p>The integration contour is deformed into ℂⁿ to pass through a saddle
-point z_c ∈ ℂⁿ satisfying ∇φ(z_c) = 0.  On the steepest-descent
-contour through z_c the phase Im(λφ) is stationary and Re(λφ) grows
-as fast as possible, making the integrand a complex Gaussian.  The
-asymptotic formula is formally identical to the Morse case:</p>
+point z_c ∈ ℂⁿ satisfying ∇φ(z_c) = 0.  Writing the local exponent as</p>
 <blockquote>
-<div><p>I(λ) ≈ (2π/λ)^(n/2) · a(z_c) · exp(iλφ(z_c)) / √det ∇²φ(z_c)</p>
+<div><p>iλ · ½ δzᵀ H δz  =  −(λ/2) · δzᵀ (−iH) δz,      H = ∇²φ(z_c),</p>
 </div></blockquote>
-<p>where the square root is taken on the principal branch.
-<strong>Limitation:</strong> this implementation uses a naive continuation strategy
-(minimising <a href="#id1"><span class="problematic" id="id2">|</span></a>∇φ(z)|² over ℝ^(2n)) and does NOT verify that the
-original contour can be deformed through the found saddle (Picard-
-Lefschetz theory).  A RuntimeWarning is always emitted.</p>
+<p>the Gaussian matrix seen on the descent contour is A = −iH, so the
+leading term is</p>
+<blockquote>
+<div><p>I(λ) ≈ (2π/λ)^(n/2) · a(z_c) · exp(iλφ(z_c)) · det(−i ∇²φ(z_c))^(−1/2)</p>
+</div></blockquote>
+<p>where the inverse square root is the PRODUCT OF PER-EIGENVALUE principal
+roots,</p>
+<blockquote>
+<div><p>det(−iH)^(−1/2) := ∏ⱼ (−i μⱼ)^(−1/2),    μⱼ ∈ spec(∇²φ(z_c)),</p>
+</div></blockquote>
+<p>and NOT the principal root of the determinant: ∏ⱼ √(−iμⱼ) and
+√(∏ⱼ (−iμⱼ)) may differ by a sign when the arguments wrap through ±π.</p>
+<p>The factor −i is essential — it is carried by the i of exp(iλφ).
+Dropping it (writing 1/√det ∇²φ) rotates the result by e^{iπn/4}:
+a relative error of √2 for n = 2 and 2 sin(π/8) ≈ 0.7654 for n = 1.
+For a pure complex Gaussian φ = ½ Σ cⱼ xⱼ² with Im cⱼ &gt; 0 the formula is
+exact and reduces to (2π/λ)^(n/2) ∏ⱼ (−i cⱼ)^(−1/2); in 2D isotropic
+form, I = 2π/(λ(−ic)) = 2πi/(λc).</p>
+<p>Consistency with the real case: for real μ, (−iμ)^(−1/2) =
+<a href="#id41"><span class="problematic" id="id42">|μ|^(−1/2) e^{iπ sign(μ)/4}, hence ∏ⱼ (−iμⱼ)^(−1/2) =
+exp(iπ(n − 2σ)/4) / √|det ∇²φ|</span></a> — the Maslov form of stationary phase.</p>
+<p><strong>Limitation:</strong> this implementation uses a naive continuation strategy
+(minimising <a href="#id1"><span class="problematic" id="id2">|</span></a>∇φ(z)|² over ℝ^(2n)) and does NOT verify that the original
+contour can be deformed through the found saddle (Picard-Lefschetz
+theory).  A RuntimeWarning is always emitted.</p>
 </dd>
 </dl>
 <p class="rubric">References</p>
@@ -717,14 +734,14 @@ methods (STATIONARY_PHASE, LAPLACE, SADDLE_POINT).</p>
 <li><p><strong>plot_integrand</strong>
 2D map of the integrand f(x,y) = a(x,y)·exp(iλφ(x,y)) at a given λ.</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">STATIONARY_PHASE</span></code>: single panel, Re(f) — pure oscillation, <a href="#id41"><span class="problematic" id="id42">|f|</span></a> = const.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">STATIONARY_PHASE</span></code>: single panel, Re(f) — pure oscillation, <a href="#id43"><span class="problematic" id="id44">|f|</span></a> = const.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">LAPLACE</span></code>: single panel, Re(f) = a·exp(-λψ) — exponential envelope.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">SADDLE_POINT</span></code>: two panels, Re(f) and <a href="#id43"><span class="problematic" id="id44">|f|</span></a> = <a href="#id45"><span class="problematic" id="id46">|a|</span></a>·exp(-λ Im φ),
+<li><p><code class="docutils literal notranslate"><span class="pre">SADDLE_POINT</span></code>: two panels, Re(f) and <a href="#id45"><span class="problematic" id="id46">|f|</span></a> = <a href="#id47"><span class="problematic" id="id48">|a|</span></a>·exp(-λ Im φ),
 revealing both the oscillation pattern and the exponential damping.</p></li>
 </ul>
 </li>
 <li><p><strong>plot_asymptotic_convergence</strong>
-Log-log plot of <a href="#id47"><span class="problematic" id="id48">|I₀(λ)|</span></a> and <a href="#id49"><span class="problematic" id="id50">|I₁(λ)|</span></a> vs λ for any dimension and any method.
+Log-log plot of <a href="#id49"><span class="problematic" id="id50">|I₀(λ)|</span></a> and <a href="#id51"><span class="problematic" id="id52">|I₁(λ)|</span></a> vs λ for any dimension and any method.
 Overlays the theoretical decay slope λ^(-p) for verification.</p></li>
 </ul>
 <p class="rubric">Notes</p>
@@ -736,7 +753,7 @@ Overlays the theoretical decay slope λ^(-p) for verification.</p></li>
 <dt class="sig sig-object py" id="asymptotic.AsymptoticVisualizer.plot_asymptotic_convergence">
 <span class="sig-name descname"><span class="pre">plot_asymptotic_convergence</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#asymptotic.CriticalPoint" title="asymptotic.CriticalPoint"><span class="pre">CriticalPoint</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">lambda_start</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lambda_end</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">num_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">50</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="_modules/asymptotic.html#AsymptoticVisualizer.plot_asymptotic_convergence"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#asymptotic.AsymptoticVisualizer.plot_asymptotic_convergence" title="Link to this definition"></a></dt>
 <dd><p>Log-log convergence diagnostic for any method and any dimension.</p>
-<p>Plots <a href="#id51"><span class="problematic" id="id52">|I₀(λ)|</span></a> and <a href="#id53"><span class="problematic" id="id54">|I₁(λ)|</span></a> vs λ and compares the empirical slope
+<p>Plots <a href="#id53"><span class="problematic" id="id54">|I₀(λ)|</span></a> and <a href="#id55"><span class="problematic" id="id56">|I₁(λ)|</span></a> vs λ and compares the empirical slope
 with the theoretical decay exponent −p:</p>
 <table class="docutils align-default">
 <colgroup>
@@ -783,7 +800,7 @@ with the theoretical decay exponent −p:</p>
 <ul class="simple">
 <li><p>A straight line on the log-log plot confirms the asymptotic regime.</p></li>
 <li><p>Deviations at small λ indicate pre-asymptotic behaviour.</p></li>
-<li><p>The correction term <a href="#id55"><span class="problematic" id="id56">|I₁|</span></a> should be parallel to <a href="#id57"><span class="problematic" id="id58">|I₀|</span></a> but shifted
+<li><p>The correction term <a href="#id57"><span class="problematic" id="id58">|I₁|</span></a> should be parallel to <a href="#id59"><span class="problematic" id="id60">|I₀|</span></a> but shifted
 down by slope −1 for Morse / Laplace points.</p></li>
 </ul>
 </dd></dl>
@@ -812,7 +829,7 @@ a given parameter λ.</p>
 <td><p>f = a·exp(-λψ) — real exponential concentration</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SADDLE_POINT</span></code></p></td>
-<td><p>Re(f) | <a href="#id59"><span class="problematic" id="id60">|f|</span></a> = <a href="#id61"><span class="problematic" id="id62">|a|</span></a>·exp(-λ Im φ) side-by-side:
+<td><p>Re(f) | <a href="#id61"><span class="problematic" id="id62">|f|</span></a> = <a href="#id63"><span class="problematic" id="id64">|a|</span></a>·exp(-λ Im φ) side-by-side:
 left shows oscillations, right shows the exponential damping envelope</p></td>
 </tr>
 </tbody>
@@ -833,7 +850,7 @@ everywhere <em>except</em> near stationary points (∇φ = 0), where the phase
 is locally flat — this is the geometric core of the method.</p></li>
 <li><p>For <code class="docutils literal notranslate"><span class="pre">LAPLACE</span></code>, the integrand concentrates sharply around the minimum of
 Im(φ) = ψ, illustrating why only a small neighbourhood contributes.</p></li>
-<li><p>For <code class="docutils literal notranslate"><span class="pre">SADDLE_POINT</span></code>, <a href="#id63"><span class="problematic" id="id64">|f|</span></a> reveals the exponential ridge structure while
+<li><p>For <code class="docutils literal notranslate"><span class="pre">SADDLE_POINT</span></code>, <a href="#id65"><span class="problematic" id="id66">|f|</span></a> reveals the exponential ridge structure while
 Re(f) shows the additional rapid oscillations along the ridge.</p></li>
 </ul>
 </dd></dl>
@@ -873,7 +890,7 @@ Re(f) shows the additional rapid oscillations along the ridge.</p></li>
 <td></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">display='abs'</span></code></p></td>
-<td><p><a href="#id65"><span class="problematic" id="id66">|φ|</span></a></p></td>
+<td><p><a href="#id67"><span class="problematic" id="id68">|φ|</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">display='arg'</span></code></p></td>
 <td><p>arg(φ)</p></td>
@@ -1307,14 +1324,14 @@ phase_d3, phase_d4.</p></li>
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">asymptotic.</span></span><span class="sig-name descname"><span class="pre">SaddlePointEvaluator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tolerance</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1e-08</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/asymptotic.html#SaddlePointEvaluator"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#asymptotic.SaddlePointEvaluator" title="Link to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
 <p>Naive saddle-point evaluator for integrals with a genuinely complex phase.</p>
-<dl class="simple">
-<dt>Handles integrals of the form:</dt><dd><p>I(λ) = ∫ a(x) exp(iλφ(x)) dx,  φ = φ_R + i·φ_I,  λ → +∞</p>
-</dd>
-</dl>
+<p>Handles integrals of the form</p>
+<blockquote>
+<div><p>I(λ) = ∫ a(x) exp(iλφ(x)) dx,   φ = φ_R + i·φ_I,   λ → +∞</p>
+</div></blockquote>
 <p>where both the real part φ_R and the imaginary part φ_I are non-trivial.
-The integrand simultaneously oscillates (φ_R) and is exponentially damped
-(φ_I).  The asymptotic contribution is dominated by saddle points in ℂⁿ,
-i.e. solutions of ∇φ(z) = 0 with z ∈ ℂⁿ.</p>
+The integrand simultaneously oscillates (φ_R) and is exponentially
+modulated (φ_I).  The asymptotic contribution is dominated by saddle
+points in ℂⁿ, i.e. solutions of ∇φ(z) = 0 with z ∈ ℂⁿ.</p>
 <section id="strategy-naive-continuation">
 <h2>Strategy (naive continuation)<a class="headerlink" href="#strategy-naive-continuation" title="Link to this heading"></a></h2>
 <ol class="arabic">
@@ -1322,11 +1339,25 @@ i.e. solutions of ∇φ(z) = 0 with z ∈ ℂⁿ.</p>
 <li><p>Analytically continue into ℂⁿ by minimising <a href="#id33"><span class="problematic" id="id34">|</span></a>∇φ(z)|² over the 2n
 real degrees of freedom (Re z, Im z), using scipy.optimize.minimize.</p></li>
 <li><p>Accept a point z_c if <a href="#id35"><span class="problematic" id="id36">|</span></a>∇φ(z_c)|² &lt; tolerance.</p></li>
-<li><p>Apply the standard Morse formula with the complex Hessian:</p>
-<p>I(λ) ≈ (2π/λ)^(n/2) · a(z_c) · exp(iλφ(z_c)) · 1/√det(∇²φ(z_c))</p>
-<p>where the complex square root is chosen with positive real part
-(principal branch convention).</p>
+<li><p>Apply the complex Morse formula with H = ∇²φ(z_c).  Since the local
+exponent is iλ·½ δzᵀH δz = −(λ/2)·δzᵀ(−iH)δz, the Gaussian matrix on
+the descent contour is −iH and</p>
+<blockquote>
+<div><p>I(λ) ≈ (2π/λ)^(n/2) · a(z_c) · exp(iλφ(z_c)) · det(−iH)^(−1/2),
+det(−iH)^(−1/2) := ∏ⱼ (−i μⱼ)^(−1/2),   μⱼ ∈ spec(H),</p>
+</div></blockquote>
+<p>each root being numpy’s principal one (argument in (−π, π]).
+The product is taken PER EIGENVALUE, not as √det: the two differ by
+a sign whenever the arguments wrap.  Writing 1/√det H instead would
+drop the i of the exponent and rotate the answer by e^{iπn/4}.
+For real H this reduces to exp(iπ(n − 2σ)/4)/√|det H| (Maslov form).</p>
 </li>
+<li><p>Add the first relative correction O(1/λ), identical to the real
+Morse case (amplitude curvature, amplitude-gradient/cubic coupling,
+quartic and cubic-squared phase contractions).  Evaluation is
+delegated to StationaryPhaseEvaluator._eval_morse_order2, which is
+complex-aware.  The correction vanishes identically when a is
+constant and φ is purely quadratic — not in general.</p></li>
 </ol>
 </section>
 <section id="limitations-and-warnings">
@@ -1337,15 +1368,16 @@ saddle point algebraically but does NOT verify that the original
 real integration contour can be deformed through that saddle without
 crossing other singularities (Picard-Lefschetz theory).  A
 RuntimeWarning is always emitted to remind the user of this.</p></li>
-<li><p>Branch choice.  The complex square root √det H is multi-valued.
-This implementation uses numpy’s principal branch (argument in
-(-π, π]).  The correct branch depends on the global topology of
-the steepest-descent contour.</p></li>
+<li><p>Branch choice.  The per-eigenvalue principal roots of −iμⱼ give the
+analytic continuation of the convergent real-axis integral whenever
+Im H ⪰ 0 (damped Gaussian, Re(−iμⱼ) &gt; 0).  Outside that regime the
+correct sheet is fixed by the global topology of the steepest-descent
+contour and may differ by a sign or phase.</p></li>
 <li><p>Multiple saddles.  When several saddle points are found, ALL
 contributions are returned; their relative signs (Stokes phenomena)
 are not resolved.</p></li>
-<li><p>Degenerate saddles (det H ≈ 0) are not supported; a warning is
-issued and a zero contribution is returned.</p></li>
+<li><p>Degenerate saddles (<a href="#id69"><span class="problematic" id="id70">|det H|</span></a> &lt; tolerance) are not supported; a warning
+is issued and a zero contribution is returned.</p></li>
 </ul>
 <p class="rubric">References</p>
 <aside class="footnote-list brackets">
@@ -1362,43 +1394,71 @@ boundaries” (2002)</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="asymptotic.SaddlePointEvaluator.evaluate">
 <span class="sig-name descname"><span class="pre">evaluate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#asymptotic.CriticalPoint" title="asymptotic.CriticalPoint"><span class="pre">CriticalPoint</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">lam</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#asymptotic.AsymptoticContribution" title="asymptotic.AsymptoticContribution"><span class="pre">AsymptoticContribution</span></a></span></span><a class="reference internal" href="_modules/asymptotic.html#SaddlePointEvaluator.evaluate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#asymptotic.SaddlePointEvaluator.evaluate" title="Link to this definition"></a></dt>
-<dd><p>Evaluate the leading-order saddle-point contribution.</p>
-<p>Uses the standard multi-dimensional Morse formula extended to a
-complex critical point z_c:</p>
+<dd><p>Evaluate the saddle-point contribution, leading order plus O(1/λ).</p>
+<p>With H = ∇²φ(z_c) and eigenvalues μⱼ, the local exponent
+iλ·½ δzᵀH δz = −(λ/2)·δzᵀ(−iH)δz identifies −iH as the Gaussian
+matrix on the steepest-descent contour, giving</p>
 <blockquote>
-<div><p>I(λ) ≈ (2π/λ)^(n/2) · a(z_c) · exp(iλφ(z_c)) · 1/√det(∇²φ(z_c))</p>
+<div><p>I₀(λ) = (2π/λ)^(n/2) · a(z_c) · exp(iλφ(z_c)) · ∏ⱼ (−i μⱼ)^(−1/2)
+I₁(λ) = I₀(λ) · C / (iλ)
+I(λ)  ≈ I₀(λ) + I₁(λ) + O(λ^(−n/2−2))</p>
 </div></blockquote>
-<p>The complex determinant det(∇²φ(z_c)) is evaluated with numpy’s
-principal square root.</p>
-<div class="admonition warning">
-<p class="admonition-title">Warning</p>
-<p>This contribution is valid only if the original integration
-contour can be deformed through z_c along a steepest-descent
-path.  This is NOT verified here (Picard-Lefschetz theory).
-Always examine the result critically.</p>
-</div>
+<p>The inverse square root is the product of PER-EIGENVALUE principal
+roots of −iμⱼ, not the principal root of det(−iH) nor that of det H:
+the two products can differ by a sign when arguments wrap through
+±π.  Omitting the −i (i.e. using 1/√det H) rotates the result by
+e^{iπn/4} — relative error √2 for n = 2, 2 sin(π/8) ≈ 0.7654 for n = 1.
+For real H the expression reduces to the Maslov form
+exp(iπ(n − 2σ)/4)/√|det H|, so the real and complex branches agree.</p>
+<p>C is the same correction factor as in the real Morse case,
+C = −½ Tr(H⁻¹∇²a) + ½⟨H⁻¹∇a, V⟩ + (a(z_c)/24)(3S₄ − 3VᵀH⁻¹V − 2S₃),
+with V_k = Σᵢⱼ (H⁻¹)ᵢⱼ ∂³φ/∂xᵢ∂xⱼ∂x_k.  It is exactly zero when
+∇a = ∇²a = D³φ = D⁴φ = 0 (constant amplitude, quadratic phase).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>cp</strong> (<a class="reference internal" href="#asymptotic.CriticalPoint" title="asymptotic.CriticalPoint"><em>CriticalPoint</em></a>) – Saddle point with method=SADDLE_POINT, produced by
-Analyzer.analyze_point() called with a complex
-coordinate returned by find_saddle_points().</p></li>
+Analyzer.analyze_point() called with a complex coordinate
+returned by find_saddle_points().  Must carry hessian_matrix,
+hessian_inv, eigenvalues, grad_amp, hess_amp, phase_d3, phase_d4.</p></li>
 <li><p><strong>lam</strong> (<em>float</em>) – Large parameter λ &gt; 0.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p><ul class="simple">
-<li><p>leading_term  : saddle-point formula value.</p></li>
-<li><p>correction_term : 0j (not implemented for saddle points).</p></li>
-<li><p>order_leading : n/2.</p></li>
-<li><p>method        : IntegralMethod.SADDLE_POINT.</p></li>
-</ul>
-</p>
+<dd class="field-even"><p>leading_term : I₀(λ), of order λ^(−n/2).
+correction_term : I₁(λ), of order λ^(−n/2−1).
+total_value : I₀(λ) + I₁(λ).
+order_leading : n/2.
+method : IntegralMethod.SADDLE_POINT.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="#asymptotic.AsymptoticContribution" title="asymptotic.AsymptoticContribution">AsymptoticContribution</a></p>
 </dd>
 </dl>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<dl class="simple">
+<dt>RuntimeWarning</dt><dd><p>Always emitted: contour validity (Picard-Lefschetz) is NOT
+checked.  The contribution is correct only if the original
+integration contour can be deformed through z_c along a
+steepest-descent path.  Verify independently.</p>
+</dd>
+<dt>RuntimeWarning</dt><dd><p>If <a href="#id71"><span class="problematic" id="id72">|det H|</span></a> &lt; tolerance: degenerate saddle, not supported;
+a zero contribution is returned.</p>
+</dd>
+</dl>
+</div>
+<p class="rubric">Notes</p>
+<p>For a pure complex Gaussian φ = ½ Σ cⱼ xⱼ² with Im cⱼ &gt; 0 the
+leading term is exact: I = (2π/λ)^(n/2) ∏ⱼ (−i cⱼ)^(−1/2); in the
+isotropic 2D case I = 2π/(λ(−ic)) = 2πi/(λc).</p>
+<p class="rubric">Examples</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="n">c</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">+</span> <span class="mf">0.5</span><span class="n">j</span>                      <span class="c1"># φ = c(x²+y²)/2, a = 1</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">exact</span> <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="p">(</span><span class="mi">100</span> <span class="o">*</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="n">j</span> <span class="o">*</span> <span class="n">c</span><span class="p">))</span>   <span class="c1"># λ = 100</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">abs</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">leading_term</span> <span class="o">-</span> <span class="n">exact</span><span class="p">)</span> <span class="o">/</span> <span class="nb">abs</span><span class="p">(</span><span class="n">exact</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mf">1e-12</span>
+<span class="go">True</span>
+</pre></div>
+</div>
 </dd></dl>
 
 <dl class="py method">
@@ -1549,19 +1609,19 @@ numbers indexed by critical point and by expansion order (leading / correction).
 The natural display axis is therefore λ, shown on a log scale.</p>
 <p>The function produces a figure with three stacked panels:</p>
 <dl class="simple">
-<dt><strong>Panel 1 — Leading terms</strong> (one curve per critical point)</dt><dd><p><a href="#id67"><span class="problematic" id="id68">|I₀ⱼ(λ)|</span></a> = <a href="#id69"><span class="problematic" id="id70">|leading_term|</span></a> for each critical point j, plotted on a
+<dt><strong>Panel 1 — Leading terms</strong> (one curve per critical point)</dt><dd><p><a href="#id73"><span class="problematic" id="id74">|I₀ⱼ(λ)|</span></a> = <a href="#id75"><span class="problematic" id="id76">|leading_term|</span></a> for each critical point j, plotted on a
 log-log scale.  A theoretical reference line λ^(-p) is overlaid using
 the <code class="docutils literal notranslate"><span class="pre">order_leading</span></code> attribute of the first evaluated contribution.
 The label includes the critical-point coordinates, its singularity type,
 and its integration method.</p>
 </dd>
-<dt><strong>Panel 2 — Correction terms</strong> (one curve per critical point, optional)</dt><dd><p><a href="#id71"><span class="problematic" id="id72">|I₁ⱼ(λ)|</span></a> = <a href="#id73"><span class="problematic" id="id74">|correction_term|</span></a>.  For degenerate singularities (Airy,
+<dt><strong>Panel 2 — Correction terms</strong> (one curve per critical point, optional)</dt><dd><p><a href="#id77"><span class="problematic" id="id78">|I₁ⱼ(λ)|</span></a> = <a href="#id79"><span class="problematic" id="id80">|correction_term|</span></a>.  For degenerate singularities (Airy,
 Pearcey) where the correction is not computed the curve is omitted and
 a note is added to the legend.  Shown only when <code class="docutils literal notranslate"><span class="pre">show_correction=True</span></code>.</p>
 </dd>
-<dt><strong>Panel 3 — Coherent total sum</strong> (optional)</dt><dd><p><a href="#id75"><span class="problematic" id="id76">|I(λ)|</span></a> = <a href="#id77"><span class="problematic" id="id78">|Σⱼ (leading_termⱼ + correction_termⱼ)|</span></a> — the coherent sum
+<dt><strong>Panel 3 — Coherent total sum</strong> (optional)</dt><dd><p><a href="#id81"><span class="problematic" id="id82">|I(λ)|</span></a> = <a href="#id83"><span class="problematic" id="id84">|Σⱼ (leading_termⱼ + correction_termⱼ)|</span></a> — the coherent sum
 of all contributions, including interference between critical points.
-A second curve shows the incoherent upper bound Σⱼ <a href="#id79"><span class="problematic" id="id80">|total_valueⱼ|</span></a>.
+A second curve shows the incoherent upper bound Σⱼ <a href="#id85"><span class="problematic" id="id86">|total_valueⱼ|</span></a>.
 Shown only when <code class="docutils literal notranslate"><span class="pre">show_coherent_sum=True</span></code>.</p>
 </dd>
 </dl>
