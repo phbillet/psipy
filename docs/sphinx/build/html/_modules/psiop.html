@@ -813,7 +813,7 @@
             <span class="n">y_grid</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
             <span class="n">ky</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
             <span class="n">dealiasing_mask</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-            <span class="n">freq_window</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s1">'gaussian'</span><span class="p">,</span>
+            <span class="n">freq_window</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
             <span class="n">clamp</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e6</span><span class="p">,</span>
             <span class="n">space_window</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
             <span class="n">weyl_order</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">4</span><span class="p">,</span>
@@ -1234,7 +1234,7 @@
             <span class="n">y_grid</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
             <span class="n">ky</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
             <span class="n">dealiasing_mask</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-            <span class="n">freq_window</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s1">'gaussian'</span><span class="p">,</span>
+            <span class="n">freq_window</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
             <span class="n">clamp</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e6</span><span class="p">,</span>
             <span class="n">space_window</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
@@ -1675,7 +1675,7 @@
                     <span class="n">b_deg</span> <span class="o">=</span> <span class="n">total</span> <span class="o">-</span> <span class="n">a_deg</span>
                     <span class="k">for</span> <span class="n">alpha</span> <span class="ow">in</span> <span class="n">_mi_all</span><span class="p">(</span><span class="n">a_deg</span><span class="p">,</span> <span class="n">dim</span><span class="p">):</span>
                         <span class="k">for</span> <span class="n">beta</span> <span class="ow">in</span> <span class="n">_mi_all</span><span class="p">(</span><span class="n">b_deg</span><span class="p">,</span> <span class="n">dim</span><span class="p">):</span>
-                            <span class="n">coeff</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span><span class="n">j</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">**</span> <span class="n">total</span> <span class="o">*</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span> <span class="o">**</span> <span class="n">b_deg</span>
+                            <span class="n">coeff</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span><span class="n">j</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">**</span> <span class="n">total</span> <span class="o">*</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span> <span class="o">**</span> <span class="n">a_deg</span>
                             <span class="n">coeff</span> <span class="o">/=</span> <span class="n">_mi_factorial</span><span class="p">(</span><span class="n">alpha</span><span class="p">)</span> <span class="o">*</span> <span class="n">_mi_factorial</span><span class="p">(</span><span class="n">beta</span><span class="p">)</span>
                             <span class="n">dp</span> <span class="o">=</span> <span class="n">_mi_diff</span><span class="p">(</span><span class="n">_mi_diff</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="n">xi_vars</span><span class="p">,</span> <span class="n">alpha</span><span class="p">),</span> <span class="n">x_vars</span><span class="p">,</span> <span class="n">beta</span><span class="p">)</span>
                             <span class="n">dq</span> <span class="o">=</span> <span class="n">_mi_diff</span><span class="p">(</span><span class="n">_mi_diff</span><span class="p">(</span><span class="n">q</span><span class="p">,</span> <span class="n">x_vars</span><span class="p">,</span> <span class="n">alpha</span><span class="p">),</span> <span class="n">xi_vars</span><span class="p">,</span> <span class="n">beta</span><span class="p">)</span>
@@ -2204,7 +2204,7 @@
             <span class="n">y_grid</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
             <span class="n">ky</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
             <span class="n">use_cache</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
-            <span class="n">freq_window</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s1">'gaussian'</span><span class="p">,</span>
+            <span class="n">freq_window</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Apply the NUFFT joint-residual backend to the field u.</span>
@@ -2458,7 +2458,7 @@
             <span class="n">joint_num_samples</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">10000</span><span class="p">,</span>
             <span class="n">joint_seed</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">42</span><span class="p">,</span>
             <span class="n">use_cache</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
-            <span class="n">freq_window</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"gaussian"</span><span class="p">,</span>
+            <span class="n">freq_window</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
             <span class="n">clamp</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1e6</span><span class="p">,</span>
             <span class="n">space_window</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">np</span><span class="o">.</span><span class="n">ndarray</span><span class="p">:</span>
@@ -2675,8 +2675,8 @@
                     <span class="n">dim</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">,</span> <span class="n">y_grid</span><span class="o">=</span><span class="n">y_grid</span><span class="p">,</span> <span class="n">ky</span><span class="o">=</span><span class="n">ky</span><span class="p">,</span>
                     <span class="n">freq_window</span><span class="o">=</span><span class="n">freq_window</span><span class="p">,</span> <span class="n">clamp</span><span class="o">=</span><span class="n">clamp</span><span class="p">,</span>
                     <span class="n">space_window</span><span class="o">=</span><span class="n">space_window</span><span class="p">,</span>
-                    <span class="n">dealiasing_mask</span><span class="o">=</span><span class="n">dealiasing_mask</span><span class="p">,</span>
-                    <span class="n">is_spatial</span><span class="o">=</span><span class="n">is_spatial</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">space_window</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+                    <span class="n">dealiasing_mask</span><span class="o">=</span><span class="n">_dealiasing_mask</span><span class="p">,</span>
+                    <span class="n">is_spatial</span><span class="o">=</span><span class="kc">True</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">space_window</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
                 <span class="p">)</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">xg</span> <span class="o">=</span> <span class="n">x_grid</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="p">(</span><span class="n">x_grid</span><span class="p">,</span> <span class="n">y_grid</span><span class="p">)</span>
@@ -2685,7 +2685,7 @@
                     <span class="n">u</span><span class="p">,</span> <span class="n">xg</span><span class="p">,</span> <span class="n">kg</span><span class="p">,</span> <span class="n">symbol_func</span><span class="p">,</span>
                     <span class="n">freq_window</span><span class="o">=</span><span class="n">freq_window</span><span class="p">,</span> <span class="n">clamp</span><span class="o">=</span><span class="n">clamp</span><span class="p">,</span>
                     <span class="n">space_window</span><span class="o">=</span><span class="n">space_window</span><span class="p">,</span> <span class="n">is_spatial</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-                    <span class="n">dealiasing_mask</span><span class="o">=</span><span class="n">dealiasing_mask</span><span class="p">,</span> 
+                    <span class="n">dealiasing_mask</span><span class="o">=</span><span class="n">_dealiasing_mask</span><span class="p">,</span> 
                 <span class="p">)</span>
     
         <span class="k">elif</span> <span class="n">rep_type</span> <span class="o">==</span> <span class="s2">"aaa_unfit"</span><span class="p">:</span>
@@ -3180,7 +3180,7 @@
         <span class="n">y_grid</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
         <span class="n">ky</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
         <span class="n">dealiasing_mask</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
-        <span class="n">freq_window</span><span class="o">=</span><span class="s2">"gaussian"</span><span class="p">,</span>
+        <span class="n">freq_window</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
         <span class="n">clamp</span><span class="o">=</span><span class="mf">1e6</span><span class="p">,</span>
         <span class="n">space_window</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
         <span class="n">weyl_order</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
@@ -3660,7 +3660,7 @@
 
 <div class="viewcode-block" id="PseudoDifferentialOperator.formal_adjoint">
 <a class="viewcode-back" href="../psiop.html#psiop.PseudoDifferentialOperator.formal_adjoint">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">formal_adjoint</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">formal_adjoint</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">order</span><span class="o">=</span><span class="mi">6</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Compute the formal adjoint symbol P* of the pseudo-differential operator.</span>
 
@@ -3679,10 +3679,15 @@
 <span class="sd">        - In 2D, the expansion is radial in |ξ| = sqrt(ξ² + η²).</span>
 <span class="sd">        - This method ensures symbolic simplifications for readability and efficiency.</span>
 <span class="sd">        """</span>
-        <span class="n">xi_vars</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_peetre_frequency_symbols</span><span class="p">()</span>
-        <span class="n">expansion_var</span> <span class="o">=</span> <span class="n">xi_vars</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span> <span class="o">==</span> <span class="mi">1</span> <span class="k">else</span> <span class="n">sqrt</span><span class="p">(</span><span class="nb">sum</span><span class="p">(</span><span class="n">v</span><span class="o">**</span><span class="mi">2</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">xi_vars</span><span class="p">))</span>
         <span class="n">p_star</span> <span class="o">=</span> <span class="n">conjugate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">symbol</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">simplify</span><span class="p">(</span><span class="n">series</span><span class="p">(</span><span class="n">p_star</span><span class="p">,</span> <span class="n">expansion_var</span><span class="p">,</span> <span class="n">oo</span><span class="p">,</span> <span class="n">n</span><span class="o">=</span><span class="mi">6</span><span class="p">)</span><span class="o">.</span><span class="n">removeO</span><span class="p">())</span></div>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">quantization</span> <span class="o">==</span> <span class="s1">'weyl'</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">simplify</span><span class="p">(</span><span class="n">p_star</span><span class="p">)</span>
+        <span class="n">xi_vars</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_peetre_frequency_symbols</span><span class="p">()</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">p_star</span>
+        <span class="k">for</span> <span class="n">alpha</span> <span class="ow">in</span> <span class="n">_mi_upto</span><span class="p">(</span><span class="n">order</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">):</span>
+            <span class="n">dp</span> <span class="o">=</span> <span class="n">_mi_diff</span><span class="p">(</span><span class="n">_mi_diff</span><span class="p">(</span><span class="n">p_star</span><span class="p">,</span> <span class="n">xi_vars</span><span class="p">,</span> <span class="n">alpha</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">vars_x</span><span class="p">,</span> <span class="n">alpha</span><span class="p">)</span>
+            <span class="n">result</span> <span class="o">+=</span> <span class="p">(</span><span class="o">-</span><span class="n">I</span><span class="p">)</span> <span class="o">**</span> <span class="nb">sum</span><span class="p">(</span><span class="n">alpha</span><span class="p">)</span> <span class="o">/</span> <span class="n">_mi_factorial</span><span class="p">(</span><span class="n">alpha</span><span class="p">)</span> <span class="o">*</span> <span class="n">dp</span>
+        <span class="k">return</span> <span class="n">simplify</span><span class="p">(</span><span class="n">result</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="PseudoDifferentialOperator.fractional_power">
@@ -4889,15 +4894,15 @@
 <span class="sd">        """</span>
         <span class="n">p</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">symbol</span>
         <span class="n">p_star</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">formal_adjoint</span><span class="p">()</span>
-        <span class="k">return</span> <span class="n">simplify</span><span class="p">(</span><span class="n">p</span> <span class="o">-</span> <span class="n">p_star</span><span class="p">)</span><span class="o">.</span><span class="n">equals</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">simplify</span><span class="p">(</span><span class="n">p</span> <span class="o">-</span> <span class="n">p_star</span><span class="p">)</span><span class="o">.</span><span class="n">equals</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">True</span></div>
 
 
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    They implement the asymptotic conversion between Weyl and Kohn-Nirenberg</span>
 <span class="sd">    quantizations via the exponential operator series:</span>
 <span class="sd">    </span>
-<span class="sd">        Weyl -&gt; KN :  a_KN   = exp(+i/2 * d_x d_xi) a_Weyl</span>
-<span class="sd">        KN -&gt; Weyl :  a_Weyl = exp(-i/2 * d_x d_xi) a_KN</span>
+<span class="sd">        Weyl -&gt; KN :  a_KN   = exp(-i/2 * d_x d_xi) a_Weyl</span>
+<span class="sd">        KN -&gt; Weyl :  a_Weyl = exp(+i/2 * d_x d_xi) a_KN</span>
 <span class="sd">    </span>
 <span class="sd">    In 1D, d_x d_xi is the simple cross-derivative operator.</span>
 <span class="sd">    In 2D, it splits as:</span>

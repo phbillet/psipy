@@ -773,15 +773,19 @@ class PsiOpFIOBridge(FourierIntegralOperator):
             return None
         try:
             xo = np.asarray(analyzer._xv_tuple, dtype=float)
-            xi_c = np.atleast_1d(np.asarray(self._gradS_fn(*xo), dtype=float)).ravel()
-            pt = np.concatenate([xo, xi_c])
+            # NB: keep complex values (complex S_u, e.g. Gaussian beams => complex critical point);
+            # casting to float here would silently drop the imaginary part.
+            xi_c = np.atleast_1d(np.asarray(self._gradS_fn(*xo), dtype=complex)).ravel()
+            pt = np.concatenate([xo.astype(complex), xi_c])
             if not np.all(np.isfinite(pt)):
                 return None
-            g = np.asarray(analyzer.func_grad(*pt), dtype=float)
+            if np.all(pt.imag == 0):
+                pt = pt.real
+            g = np.asarray(analyzer.func_grad(*pt), dtype=complex)
             if np.linalg.norm(g) > 1e-8 * max(1.0, np.linalg.norm(pt)):
                 return None
             dom = analyzer.domain
-            if dom is not None and not all(lo <= v <= hi for v, (lo, hi) in zip(pt, dom)):
+            if dom is not None and not all(lo <= v <= hi for v, (lo, hi) in zip(np.real(pt), dom)):
                 return []
             return [pt]
         except Exception:

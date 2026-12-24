@@ -75,18 +75,38 @@ decay) make the integrand self-cancelling.
 
 **Saddle-point / steepest descent** (φ complex)
     The integration contour is deformed into ℂⁿ to pass through a saddle
-    point z_c ∈ ℂⁿ satisfying ∇φ(z_c) = 0.  On the steepest-descent
-    contour through z_c the phase Im(λφ) is stationary and Re(λφ) grows
-    as fast as possible, making the integrand a complex Gaussian.  The
-    asymptotic formula is formally identical to the Morse case:
-
-        I(λ) ≈ (2π/λ)^(n/2) · a(z_c) · exp(iλφ(z_c)) / √det ∇²φ(z_c)
-
-    where the square root is taken on the principal branch.
+    point z_c ∈ ℂⁿ satisfying ∇φ(z_c) = 0.  Writing the local exponent as
+    
+        iλ · ½ δzᵀ H δz  =  −(λ/2) · δzᵀ (−iH) δz,      H = ∇²φ(z_c),
+    
+    the Gaussian matrix seen on the descent contour is A = −iH, so the
+    leading term is
+    
+        I(λ) ≈ (2π/λ)^(n/2) · a(z_c) · exp(iλφ(z_c)) · det(−i ∇²φ(z_c))^(−1/2)
+    
+    where the inverse square root is the PRODUCT OF PER-EIGENVALUE principal
+    roots,
+    
+        det(−iH)^(−1/2) := ∏ⱼ (−i μⱼ)^(−1/2),    μⱼ ∈ spec(∇²φ(z_c)),
+    
+    and NOT the principal root of the determinant: ∏ⱼ √(−iμⱼ) and
+    √(∏ⱼ (−iμⱼ)) may differ by a sign when the arguments wrap through ±π.
+    
+    The factor −i is essential — it is carried by the i of exp(iλφ).
+    Dropping it (writing 1/√det ∇²φ) rotates the result by e^{iπn/4}:
+    a relative error of √2 for n = 2 and 2 sin(π/8) ≈ 0.7654 for n = 1.
+    For a pure complex Gaussian φ = ½ Σ cⱼ xⱼ² with Im cⱼ > 0 the formula is
+    exact and reduces to (2π/λ)^(n/2) ∏ⱼ (−i cⱼ)^(−1/2); in 2D isotropic
+    form, I = 2π/(λ(−ic)) = 2πi/(λc).
+    
+    Consistency with the real case: for real μ, (−iμ)^(−1/2) =
+    |μ|^(−1/2) e^{iπ sign(μ)/4}, hence ∏ⱼ (−iμⱼ)^(−1/2) =
+    exp(iπ(n − 2σ)/4) / √|det ∇²φ| — the Maslov form of stationary phase.
+    
     **Limitation:** this implementation uses a naive continuation strategy
-    (minimising |∇φ(z)|² over ℝ^(2n)) and does NOT verify that the
-    original contour can be deformed through the found saddle (Picard-
-    Lefschetz theory).  A RuntimeWarning is always emitted.
+    (minimising |∇φ(z)|² over ℝ^(2n)) and does NOT verify that the original
+    contour can be deformed through the found saddle (Picard-Lefschetz
+    theory).  A RuntimeWarning is always emitted.
 
 References
 ----------
@@ -814,19 +834,20 @@ class StationaryPhaseEvaluator:
             
             where the correction factor C is:
             
-                C = (1/2) Tr(H⁻¹ ∇²a) - (1/2) ⟨H⁻¹∇a, V⟩ + (a(x_c)/24) (5S₃ - 3S₄)
+                C = -(1/2) Tr(H⁻¹ ∇²a) + (1/2) ⟨H⁻¹∇a, V⟩ + (a(x_c)/24) (3S₄ - 3 VᵀH⁻¹V - 2S₃)
             
             Term breakdown:
             
-            1. Amplitude Laplacian term: (1/2) Tr(H⁻¹ ∇²a)
+            1. Amplitude Laplacian term: -(1/2) Tr(H⁻¹ ∇²a)
                - Captures the effect of amplitude curvature at the critical point
                - H⁻¹ "twists" the Laplacian by the phase geometry
             
-            2. Mixed amplitude-phase term: -(1/2) ⟨H⁻¹∇a, V⟩
+            2. Mixed amplitude-phase term: +(1/2) ⟨H⁻¹∇a, V⟩
                - Couples amplitude gradient with cubic phase nonlinearity
                - V_k = Σᵢⱼ (H⁻¹)ᵢⱼ ∂³φ/∂xᵢ∂xⱼ∂xₖ
             
-            3. Pure phase anharmonicity: (a(x_c)/24) (5S₃ - 3S₄)
+            3. Pure phase anharmonicity: (a(x_c)/24) (3S₄ - 3 VᵀH⁻¹V - 2S₃)
+                (S₃ is the 'theta' contraction, VᵀH⁻¹V the 'dumbbell' one; they coincide only for n = 1)
                - S₄: Quartic term = Σᵢⱼₖₗ (H⁻¹)ᵢⱼ (H⁻¹)ₖₗ ∂⁴φ/∂xᵢ∂xⱼ∂xₖ∂xₗ
                - S₃: Cubic term = Σᵢⱼₖₗₘₙ (H⁻¹)ᵢⱼ (H⁻¹)ₖₗ (H⁻¹)ₘₙ D³φᵢₖₘ D³φⱼₗₙ
                - The coefficients 5 and 3 come from Feynman diagram combinatorics
@@ -921,7 +942,16 @@ class StationaryPhaseEvaluator:
             leading_amp = cp.amplitude_value
             
             # Combine all factors for the leading term
-            term_0 = (prefactor / denom) * phase_osc * maslov * leading_amp
+            # Geometric factor.  Real Hessian: exp(i pi/4 * (n - 2 sigma)) / sqrt|det H|.
+            # Complex Hessian (complex phase, Im H >= 0, e.g. Gaussian beams): the same quantity is
+            # det(-i H)^(-1/2), i.e. the product of the principal roots of -i*mu_j.  It reduces to the
+            # real formula when H is real, so the two branches are consistent.
+            _eig = np.asarray(cp.eigenvalues, dtype=complex)
+            if _eig.size and np.max(np.abs(_eig.imag)) > 1e-12 * max(1.0, np.max(np.abs(_eig))):
+                geom = 1.0 / np.prod(np.sqrt(-1j * _eig))
+            else:
+                geom = maslov / denom
+            term_0 = prefactor * geom * phase_osc * leading_amp
             
             # ============================================================================
             # CORRECTION TERM (Order λ^(-n/2-1))
@@ -998,7 +1028,7 @@ class StationaryPhaseEvaluator:
             
             # Scale correction by 1/(iλ) relative to leading term
             # The factor of i comes from ∫ x² exp(iλφ) dx ∝ -i/λ ∫ ∂²/∂λ² exp(iλφ) dx
-            val_correction = (prefactor / denom) * phase_osc * maslov * (correction_factor / (1j * lam))
+            val_correction = prefactor * geom * phase_osc * (correction_factor / (1j * lam))
             
             # ============================================================================
             # RETURN ASYMPTOTIC CONTRIBUTION
@@ -1286,26 +1316,39 @@ class SaddlePointEvaluator:
     """
     Naive saddle-point evaluator for integrals with a genuinely complex phase.
 
-    Handles integrals of the form:
-        I(λ) = ∫ a(x) exp(iλφ(x)) dx,  φ = φ_R + i·φ_I,  λ → +∞
+    Handles integrals of the form
+
+        I(λ) = ∫ a(x) exp(iλφ(x)) dx,   φ = φ_R + i·φ_I,   λ → +∞
 
     where both the real part φ_R and the imaginary part φ_I are non-trivial.
-    The integrand simultaneously oscillates (φ_R) and is exponentially damped
-    (φ_I).  The asymptotic contribution is dominated by saddle points in ℂⁿ,
-    i.e. solutions of ∇φ(z) = 0 with z ∈ ℂⁿ.
+    The integrand simultaneously oscillates (φ_R) and is exponentially
+    modulated (φ_I).  The asymptotic contribution is dominated by saddle
+    points in ℂⁿ, i.e. solutions of ∇φ(z) = 0 with z ∈ ℂⁿ.
 
     Strategy (naive continuation)
-    ------------------------------
+    -----------------------------
     1. Start from real initial guesses x₀ ∈ ℝⁿ (supplied by the caller).
     2. Analytically continue into ℂⁿ by minimising |∇φ(z)|² over the 2n
        real degrees of freedom (Re z, Im z), using scipy.optimize.minimize.
     3. Accept a point z_c if |∇φ(z_c)|² < tolerance.
-    4. Apply the standard Morse formula with the complex Hessian:
+    4. Apply the complex Morse formula with H = ∇²φ(z_c).  Since the local
+       exponent is iλ·½ δzᵀH δz = −(λ/2)·δzᵀ(−iH)δz, the Gaussian matrix on
+       the descent contour is −iH and
 
-       I(λ) ≈ (2π/λ)^(n/2) · a(z_c) · exp(iλφ(z_c)) · 1/√det(∇²φ(z_c))
+           I(λ) ≈ (2π/λ)^(n/2) · a(z_c) · exp(iλφ(z_c)) · det(−iH)^(−1/2),
+           det(−iH)^(−1/2) := ∏ⱼ (−i μⱼ)^(−1/2),   μⱼ ∈ spec(H),
 
-       where the complex square root is chosen with positive real part
-       (principal branch convention).
+       each root being numpy's principal one (argument in (−π, π]).
+       The product is taken PER EIGENVALUE, not as √det: the two differ by
+       a sign whenever the arguments wrap.  Writing 1/√det H instead would
+       drop the i of the exponent and rotate the answer by e^{iπn/4}.
+       For real H this reduces to exp(iπ(n − 2σ)/4)/√|det H| (Maslov form).
+    5. Add the first relative correction O(1/λ), identical to the real
+       Morse case (amplitude curvature, amplitude-gradient/cubic coupling,
+       quartic and cubic-squared phase contractions).  Evaluation is
+       delegated to StationaryPhaseEvaluator._eval_morse_order2, which is
+       complex-aware.  The correction vanishes identically when a is
+       constant and φ is purely quadratic — not in general.
 
     Limitations and warnings
     ------------------------
@@ -1314,18 +1357,16 @@ class SaddlePointEvaluator:
       real integration contour can be deformed through that saddle without
       crossing other singularities (Picard-Lefschetz theory).  A
       RuntimeWarning is always emitted to remind the user of this.
-
-    - Branch choice.  The complex square root √det H is multi-valued.
-      This implementation uses numpy's principal branch (argument in
-      (-π, π]).  The correct branch depends on the global topology of
-      the steepest-descent contour.
-
+    - Branch choice.  The per-eigenvalue principal roots of −iμⱼ give the
+      analytic continuation of the convergent real-axis integral whenever
+      Im H ⪰ 0 (damped Gaussian, Re(−iμⱼ) > 0).  Outside that regime the
+      correct sheet is fixed by the global topology of the steepest-descent
+      contour and may differ by a sign or phase.
     - Multiple saddles.  When several saddle points are found, ALL
       contributions are returned; their relative signs (Stokes phenomena)
       are not resolved.
-
-    - Degenerate saddles (det H ≈ 0) are not supported; a warning is
-      issued and a zero contribution is returned.
+    - Degenerate saddles (|det H| < tolerance) are not supported; a warning
+      is issued and a zero contribution is returned.
 
     References
     ----------
@@ -1407,38 +1448,71 @@ class SaddlePointEvaluator:
 
     def evaluate(self, cp: CriticalPoint, lam: float) -> AsymptoticContribution:
         """
-        Evaluate the leading-order saddle-point contribution.
+        Evaluate the saddle-point contribution, leading order plus O(1/λ).
 
-        Uses the standard multi-dimensional Morse formula extended to a
-        complex critical point z_c:
+        With H = ∇²φ(z_c) and eigenvalues μⱼ, the local exponent
+        iλ·½ δzᵀH δz = −(λ/2)·δzᵀ(−iH)δz identifies −iH as the Gaussian
+        matrix on the steepest-descent contour, giving
 
-            I(λ) ≈ (2π/λ)^(n/2) · a(z_c) · exp(iλφ(z_c)) · 1/√det(∇²φ(z_c))
+            I₀(λ) = (2π/λ)^(n/2) · a(z_c) · exp(iλφ(z_c)) · ∏ⱼ (−i μⱼ)^(−1/2)
+            I₁(λ) = I₀(λ) · C / (iλ)
+            I(λ)  ≈ I₀(λ) + I₁(λ) + O(λ^(−n/2−2))
 
-        The complex determinant det(∇²φ(z_c)) is evaluated with numpy's
-        principal square root.
+        The inverse square root is the product of PER-EIGENVALUE principal
+        roots of −iμⱼ, not the principal root of det(−iH) nor that of det H:
+        the two products can differ by a sign when arguments wrap through
+        ±π.  Omitting the −i (i.e. using 1/√det H) rotates the result by
+        e^{iπn/4} — relative error √2 for n = 2, 2 sin(π/8) ≈ 0.7654 for n = 1.
+        For real H the expression reduces to the Maslov form
+        exp(iπ(n − 2σ)/4)/√|det H|, so the real and complex branches agree.
 
-        .. warning::
-            This contribution is valid only if the original integration
-            contour can be deformed through z_c along a steepest-descent
-            path.  This is NOT verified here (Picard-Lefschetz theory).
-            Always examine the result critically.
+        C is the same correction factor as in the real Morse case,
+        C = −½ Tr(H⁻¹∇²a) + ½⟨H⁻¹∇a, V⟩ + (a(z_c)/24)(3S₄ − 3VᵀH⁻¹V − 2S₃),
+        with V_k = Σᵢⱼ (H⁻¹)ᵢⱼ ∂³φ/∂xᵢ∂xⱼ∂x_k.  It is exactly zero when
+        ∇a = ∇²a = D³φ = D⁴φ = 0 (constant amplitude, quadratic phase).
 
         Parameters
         ----------
         cp : CriticalPoint
             Saddle point with method=SADDLE_POINT, produced by
-            Analyzer.analyze_point() called with a complex
-            coordinate returned by find_saddle_points().
+            Analyzer.analyze_point() called with a complex coordinate
+            returned by find_saddle_points().  Must carry hessian_matrix,
+            hessian_inv, eigenvalues, grad_amp, hess_amp, phase_d3, phase_d4.
         lam : float
             Large parameter λ > 0.
 
         Returns
         -------
-        AsymptoticContribution:
-            - leading_term  : saddle-point formula value.
-            - correction_term : 0j (not implemented for saddle points).
-            - order_leading : n/2.
-            - method        : IntegralMethod.SADDLE_POINT.
+        AsymptoticContribution
+            leading_term : I₀(λ), of order λ^(−n/2).
+            correction_term : I₁(λ), of order λ^(−n/2−1).
+            total_value : I₀(λ) + I₁(λ).
+            order_leading : n/2.
+            method : IntegralMethod.SADDLE_POINT.
+
+        Warnings
+        --------
+        RuntimeWarning
+            Always emitted: contour validity (Picard-Lefschetz) is NOT
+            checked.  The contribution is correct only if the original
+            integration contour can be deformed through z_c along a
+            steepest-descent path.  Verify independently.
+        RuntimeWarning
+            If |det H| < tolerance: degenerate saddle, not supported;
+            a zero contribution is returned.
+
+        Notes
+        -----
+        For a pure complex Gaussian φ = ½ Σ cⱼ xⱼ² with Im cⱼ > 0 the
+        leading term is exact: I = (2π/λ)^(n/2) ∏ⱼ (−i cⱼ)^(−1/2); in the
+        isotropic 2D case I = 2π/(λ(−ic)) = 2πi/(λc).
+
+        Examples
+        --------
+        >>> c = 1 + 0.5j                      # φ = c(x²+y²)/2, a = 1
+        >>> exact = 2 * np.pi / (100 * (-1j * c))   # λ = 100
+        >>> abs(res.leading_term - exact) / abs(exact) < 1e-12
+        True
         """
         warnings.warn(
             "SaddlePointEvaluator: contour validity (Picard-Lefschetz) is NOT "
@@ -1450,7 +1524,7 @@ class SaddlePointEvaluator:
 
         dim = len(cp.position)
 
-        # Degenerate saddle: det H ≈ 0 → formula undefined
+        # Degenerate saddle: not supported
         if abs(cp.hessian_det) < self.tolerance:
             warnings.warn(
                 f"SaddlePointEvaluator: det(∇²φ) ≈ 0 at saddle {cp.position}. "
@@ -1459,31 +1533,20 @@ class SaddlePointEvaluator:
                 stacklevel=2,
             )
             return AsymptoticContribution(
-                leading_term=0j,
-                correction_term=0j,
-                total_value=0j,
-                point=cp,
-                order_leading=dim / 2.0,
-                method=IntegralMethod.SADDLE_POINT,
+                leading_term=0j, correction_term=0j, total_value=0j, point=cp,
+                order_leading=dim / 2.0, method=IntegralMethod.SADDLE_POINT,
             )
 
-        # (2π/λ)^(n/2)
-        prefactor = (2.0 * np.pi / lam) ** (dim / 2.0)
-
-        # exp(iλφ(z_c)) — complex phase, possibly with exponential decay
-        phase_osc = np.exp(1j * lam * cp.phase_value)
-
-        # 1/√det(∇²φ(z_c)) — complex square root, principal branch.
-        # This encodes both the Gaussian curvature and the Maslov-like phase
-        # at the complex saddle point.
-        sqrt_det = np.sqrt(complex(cp.hessian_det))  # principal branch
-
-        leading = prefactor * cp.amplitude_value * phase_osc / sqrt_det
-
+        # Delegate to the Morse evaluator, which is complex-aware: its geometric factor is
+        # det(-i H)^(-1/2) (product of principal roots of -i*mu_j, valid for Im H >= 0) and it
+        # includes the first O(1/lambda) correction.  The previous implementation used
+        # 1/sqrt(det H) with the principal root of the DETERMINANT, which is off by a phase
+        # (e.g. -i when det H = -1) and had no correction term.
+        res = StationaryPhaseEvaluator(tolerance=self.tolerance)._eval_morse_order2(cp, lam)
         return AsymptoticContribution(
-            leading_term=leading,
-            correction_term=0j,
-            total_value=leading,
+            leading_term=res.leading_term,
+            correction_term=res.correction_term,
+            total_value=res.total_value,
             point=cp,
             order_leading=dim / 2.0,
             method=IntegralMethod.SADDLE_POINT,

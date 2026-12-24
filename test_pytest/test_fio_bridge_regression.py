@@ -89,3 +89,24 @@ def test_fast_paths_agree_with_full_search():
     scale = np.max(abs(ref))
     assert np.max(abs(newton - ref)) < 1e-10*scale
     assert np.max(abs(fast - ref)) < 1e-10*scale
+
+
+def test_bridge_complex_phase():
+    """Gaussian-beam phase (Im S >= 0): the critical point is complex.  Previously the bridge
+    cast it to float and returned a wrong value (error ~1) without any warning."""
+    x, xi = symbols('x xi', real=True)
+    y = Symbol('y', real=True)
+    p = 1 + Rational(3, 10)*x + xi**2 + Rational(4, 10)*x*xi
+    S = y/2 + (Rational(1, 2) + I/2)*y**2 + y**3/12
+    a = 1 + y/4 + y**2/8
+    u, h = a*exp(I*lam*S), 1/lam
+    Pu = (1 + Rational(3, 10)*y)*u - h**2*diff(u, y, 2) + Rational(4, 10)*y*(-I*h)*diff(u, y)
+    exact = lambdify((y, lam), Pu, 'numpy')
+    xs = np.linspace(-1.2, 1.2, 5)
+    errs = []
+    for L in (40, 80):
+        br = PsiOpFIOBridge(Op(p, [x]), lam=float(L), n_guesses=40, xi_range=(-6, 6), y_range=(-8, 8))
+        v = np.array([br.evaluate_at(float(xv), S, a).value for xv in xs])
+        ex = exact(xs, L)
+        errs.append(np.sqrt(np.mean(abs(v - ex)**2)/np.mean(abs(ex)**2)))
+    assert errs[1] < 2e-4 and errs[1] < 0.35*errs[0]          # O(lambda^-2)

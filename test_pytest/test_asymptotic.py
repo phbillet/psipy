@@ -1,37 +1,44 @@
 # test_asymptotic.py
 """
-Test suite for asymptotic.py — three methods, ~20 cases each.
+Test suite for asymptotic.py — three methods.
 
 Structure
 ---------
 Section 1 — Shared utilities (numerical quadrature, helpers)
 Section 2 — Stationary phase (STATIONARY_PHASE) : 23 tests
 Section 3 — Laplace's method (LAPLACE)           : 22 tests
-Section 4 — Saddle-point method (SADDLE_POINT)   : 22 tests
+Section 4 — Saddle-point method (SADDLE_POINT)   : 27 tests
 Section 5 — AUTO detection                       :  7 tests
 Section 6 — AsymptoticEvaluator guard clauses    :  3 tests
 Section 7 — find_critical_points                 :  5 tests
 Section 8 — AsymptoticVisualizer (smoke tests)   :  4 tests
+Total                                            : 91 test functions
 
-Changes vs original
--------------------
-- FIXED  LAP-04: expected formula corrected from 2π/(λ√4) to 2π/(λ·2)
-         (anisotropic ψ = x²/2 + 2y²: H = diag(1,4), det H = 4, √det = 2)
-- ADDED  SP-21/22/23: Airy 2D and Pearcey log-log slope tests
-- ADDED  LAP-21/22: Laplace correction sign/direction tests
-- ADDED  SDL-21/22: saddle-point 2D quadrature comparison, and ValueError guard
-- ADDED  AUTO-07: guard test — AUTO constructor never leaves method=AUTO
-- ADDED  Section 6 (3 tests): AsymptoticEvaluator raises ValueError for
-         method=None, method=AUTO, and an unknown/unresolved value
-- ADDED  Section 7 (5 tests): find_critical_points coverage — multiple
-         distinct points, domain-bounded search, empty-guess default,
-         empty result for bad domain, and that caustics helper is importable
+Changes vs previous revision
+----------------------------
+FIXED  SDL-03/06/13/21/22: the "exact" references omitted the i of the
+       exponent exp(iλφ).  For φ = ½ Σ cⱼ xⱼ² with Im cⱼ > 0,
+
+           ∫ exp(iλ c x²/2) dx = √(2π/λ) / √(−i c),
+           I(λ) = (2π/λ)^(n/2) · ∏ⱼ (−i cⱼ)^(−1/2),
+
+       with the principal root taken PER EIGENVALUE (the convention used
+       by StationaryPhaseEvaluator._eval_morse_order2).  The old values
+       (2π/λ)^{n/2}/√det H were off by the phase e^{iπn/4}: relative
+       error √2 for n = 2 and 2 sin(π/8) ≈ 0.7654 for n = 1 — exactly the
+       failures observed.  The module was correct; the references were not.
+FIXED  SDL-09: renamed — the correction vanishes because a ≡ 1 and φ is
+       quadratic, not because the saddle method omits corrections.
+ADDED  SDL-23/24: direct quadrature cross-checks (2D and 1D).
+ADDED  SDL-25/26: O(1/λ) correction is exact for a = 1+x² and scales λ⁻¹.
+ADDED  SDL-27: branch regression, Re c < 0 (root-of-det would flip sign).
 
 Run with:
     pytest test_asymptotic.py -v
 """
 
 import warnings
+
 import numpy as np
 import sympy as sp
 import pytest
@@ -45,6 +52,7 @@ from asymptotic import (
     CriticalPoint, AsymptoticContribution,
 )
 
+
 # ============================================================================
 # Section 1 — Shared utilities
 # ============================================================================
@@ -56,13 +64,13 @@ def relative_error(approx: complex, exact: complex) -> float:
 
 
 def numerical_integral_1d(phi_expr, amp_expr, x_sym, lam,
-                           bounds=None, n: int = 30_001) -> complex:
+                          bounds=None, n: int = 30_001) -> complex:
     """
     Reference 1D quadrature for oscillatory integrals
         ∫ a(x) exp(iλφ(x)) dx
     using the trapezoidal rule on an adaptively sized grid.
 
-    The integration window is set to ±8/√λ to capture the effective
+    The default integration window is ±8/√λ to capture the effective
     Gaussian width of the stationary-phase contribution.
     """
     phi_f = sp.lambdify(x_sym, phi_expr, 'numpy')
@@ -75,10 +83,10 @@ def numerical_integral_1d(phi_expr, amp_expr, x_sym, lam,
 
 
 def numerical_integral_2d(phi_expr, amp_expr, x_sym, y_sym, lam,
-                           n: int = 1_001) -> complex:
+                          n: int = 1_001) -> complex:
     """
     Reference 2D Cartesian quadrature for oscillatory integrals.
-    Integration window ±8σ  with  σ = 5/√λ.
+    Integration window ±8σ with σ = 5/√λ.
     """
     phi_f = sp.lambdify((x_sym, y_sym), phi_expr, 'numpy')
     amp_f = sp.lambdify((x_sym, y_sym), amp_expr, 'numpy')
@@ -103,13 +111,13 @@ def numerical_laplace_1d(phi_expr, amp_expr, x_sym, lam, xc: float) -> float:
     sigma = 1.0 / np.sqrt(max(lam * phi_pp, 1e-30))
     x = np.linspace(xc - 10 * sigma, xc + 10 * sigma, 20_001)
     phi_vals = phi_f(x)
-    phi_min  = np.min(phi_vals)
+    phi_min = np.min(phi_vals)
     integral = np.trapezoid(amp_f(x) * np.exp(-lam * (phi_vals - phi_min)), x)
     return float(integral * np.exp(-lam * phi_min))
 
 
 def numerical_laplace_2d(phi_expr, amp_expr, x_sym, y_sym, lam,
-                          xc=(0.0, 0.0), n: int = 801) -> float:
+                         xc=(0.0, 0.0), n: int = 801) -> float:
     """
     Reference 2D Laplace quadrature  ∫∫ a(x,y) exp(-λφ(x,y)) dx dy
     on an adaptive window around the minimum (xc, yc).
@@ -120,25 +128,29 @@ def numerical_laplace_2d(phi_expr, amp_expr, x_sym, y_sym, lam,
     h11 = float(sp.diff(phi_expr, y_sym, 2).subs([(x_sym, xc[0]), (y_sym, xc[1])]))
     sx = min(6.0 / np.sqrt(max(lam * h00, 1e-30)), 4.0)
     sy = min(6.0 / np.sqrt(max(lam * h11, 1e-30)), 4.0)
-    x = np.linspace(xc[0] - 8*sx, xc[0] + 8*sx, n)
-    y = np.linspace(xc[1] - 8*sy, xc[1] + 8*sy, n)
+    x = np.linspace(xc[0] - 8 * sx, xc[0] + 8 * sx, n)
+    y = np.linspace(xc[1] - 8 * sy, xc[1] + 8 * sy, n)
     X, Y = np.meshgrid(x, y, indexing='ij')
     phi_vals = phi_f(X, Y)
-    phi_min  = np.min(phi_vals)
+    phi_min = np.min(phi_vals)
     f = amp_f(X, Y) * np.exp(-lam * (phi_vals - phi_min))
     return float(np.trapezoid(np.trapezoid(f, x, axis=0), y) * np.exp(-lam * phi_min))
 
 
-def numerical_saddle_2d(phi_expr, amp_expr, x_sym, y_sym, lam, n: int = 601) -> complex:
+def numerical_saddle_2d(phi_expr, amp_expr, x_sym, y_sym, lam,
+                        n: int = 601) -> complex:
     """
     Reference 2D quadrature for saddle-point integrals
         ∫∫ a(x,y) exp(iλφ(x,y)) dx dy
-    where φ is genuinely complex.  The integrand is both oscillatory and
-    exponentially damped; we integrate over a Gaussian-width window.
+    where φ is genuinely complex.
+
+    The integrand is both oscillatory (Re φ) and exponentially damped
+    (Im φ).  The window ±6/√λ is set by the damping: for φ = c r²/2 with
+    Im c ≈ ½ it spans ≈4 Gaussian widths, so the truncation error is
+    O(1e-4) relative — small enough for a 1e-3-level comparison.
     """
     phi_f = sp.lambdify((x_sym, y_sym), phi_expr, 'numpy')
     amp_f = sp.lambdify((x_sym, y_sym), amp_expr, 'numpy')
-    # Use the imaginary part to set the window: exp(-λ·Im(φ)) concentrates near 0.
     lim = 6.0 / np.sqrt(max(lam, 1))
     x = np.linspace(-lim, lim, n)
     y = np.linspace(-lim, lim, n)
@@ -168,12 +180,12 @@ def _lap_analyzer(phi, amp, vars_, **kw):
 class TestStationaryPhase:
     """
     23 tests for the stationary-phase method covering:
-    - Structural (singularity classification, Maslov index, method stamping)
-    - Analytical (exact formula for pure-Gaussian phases)
-    - Numerical (comparison with reference quadrature for anharmonic cases)
-    - Convergence rates (λ^{-n/2} for Morse, λ^{-1/3} for Airy 1D,
-                         λ^{-5/6} for Airy 2D, λ^{-3/4} for Pearcey)
-    - Edge cases (zero amplitude, complex amplitude, higher-order degeneracy)
+      - Structural (singularity classification, Maslov index, method stamping)
+      - Analytical (exact formula for pure-Gaussian phases)
+      - Numerical (comparison with reference quadrature for anharmonic cases)
+      - Convergence rates (λ^{-n/2} Morse, λ^{-1/3} Airy 1D,
+        λ^{-5/6} Airy 2D, λ^{-3/4} Pearcey)
+      - Edge cases (zero amplitude, complex amplitude, higher degeneracy)
     """
 
     # ------------------------------------------------------------------
@@ -246,7 +258,7 @@ class TestStationaryPhase:
     def test_sp06_anharmonic_2d_vs_quadrature(self):
         """φ = x²/2 + y²/2 + 0.05x³: total value within 15% of numerical."""
         x, y = sp.symbols('x y')
-        phi = x**2/2 + y**2/2 + sp.Rational(1,20)*x**3
+        phi = x**2/2 + y**2/2 + sp.Rational(1, 20)*x**3
         amp = 1 + x**2
         lam = 200
         analyzer = _sp_analyzer(phi, amp, [x, y])
@@ -262,18 +274,16 @@ class TestStationaryPhase:
         """Order-2 correction must move closer to the numerical reference,
         i.e. err_total < err_lead, and must not worsen accuracy by >0.1%."""
         x, y = sp.symbols('x y')
-        phi = x**2/2 + y**2/2 + sp.Rational(1,5)*x**3
-        amp = 1 + sp.Rational(3,10)*x**2
+        phi = x**2/2 + y**2/2 + sp.Rational(1, 5)*x**3
+        amp = 1 + sp.Rational(3, 10)*x**2
         lam = 400
         analyzer = _sp_analyzer(phi, amp, [x, y])
         cp = analyzer.analyze_point(np.array([0., 0.]))
         res = AsymptoticEvaluator().evaluate(cp, lam)
         ref = numerical_integral_2d(phi, amp, x, y, lam)
-        err_lead  = relative_error(res.leading_term, ref)
-        err_total = relative_error(res.total_value,  ref)
-        # Correction must not worsen accuracy
+        err_lead = relative_error(res.leading_term, ref)
+        err_total = relative_error(res.total_value, ref)
         assert err_total < err_lead * 1.001
-        # And correction_term must be non-zero (formula is active)
         assert abs(res.correction_term) > 0
 
     # ------------------------------------------------------------------
@@ -282,7 +292,7 @@ class TestStationaryPhase:
     def test_sp08_morse_2d_decay_rate(self):
         """Empirical log-log slope of |I₀(λ)| must be close to -1 (n/2=1)."""
         x, y = sp.symbols('x y')
-        phi = x**2/2 + y**2/2 + sp.Rational(1,10)*x**3
+        phi = x**2/2 + y**2/2 + sp.Rational(1, 10)*x**3
         cp = _sp_analyzer(phi, 1, [x, y]).analyze_point(np.array([0., 0.]))
         ev = AsymptoticEvaluator()
         lams = np.array([50., 100., 200., 400.])
@@ -301,7 +311,7 @@ class TestStationaryPhase:
         cp = _sp_analyzer(phi, 1, [x]).analyze_point(np.array([0.]))
         assert cp.singularity_type == SingularityType.AIRY_1D
         res = AsymptoticEvaluator().evaluate(cp, lam)
-        Ai0   = scipy_airy(0)[0]
+        Ai0 = scipy_airy(0)[0]
         exact = 2 * np.pi * Ai0 * (lam * abs(alpha)) ** (-1/3)
         assert relative_error(res.leading_term, exact) < 0.15
 
@@ -365,9 +375,9 @@ class TestStationaryPhase:
         phi_above = x**4/4 + 1e-4*x**3 + y**2/2   # cubic > 1e-5 → Airy
         phi_below = x**4/4 + 1e-6*x**3 + y**2/2   # cubic < 1e-5 → Pearcey
         cp_a = _sp_analyzer(phi_above, 1, [x, y],
-                             cubic_threshold=1e-5).analyze_point(np.zeros(2))
+                            cubic_threshold=1e-5).analyze_point(np.zeros(2))
         cp_p = _sp_analyzer(phi_below, 1, [x, y],
-                             cubic_threshold=1e-5).analyze_point(np.zeros(2))
+                            cubic_threshold=1e-5).analyze_point(np.zeros(2))
         assert cp_a.singularity_type == SingularityType.AIRY_2D
         assert cp_p.singularity_type == SingularityType.PEARCEY
 
@@ -401,7 +411,7 @@ class TestStationaryPhase:
     # SP-17 — Complex amplitude
     # ------------------------------------------------------------------
     def test_sp17_complex_amplitude(self):
-        """Amplitude a = exp(ix): result must be finite and have non-zero imag part."""
+        """Amplitude a = exp(ix): result finite with non-zero imaginary part."""
         x = sp.Symbol('x')
         phi = x**2/2
         amp = sp.exp(sp.I * x)
@@ -449,7 +459,7 @@ class TestStationaryPhase:
         assert res.method == IntegralMethod.STATIONARY_PHASE
 
     # ------------------------------------------------------------------
-    # SP-21 (NEW) — Airy 2D log-log decay rate λ^{-5/6}
+    # SP-21 — Airy 2D log-log decay rate λ^{-5/6}
     # ------------------------------------------------------------------
     def test_sp21_airy_2d_decay_rate(self):
         """Empirical log-log slope of |I(λ)| for Airy 2D must be close to -5/6."""
@@ -465,7 +475,7 @@ class TestStationaryPhase:
         assert target - 0.06 < slope < target + 0.06
 
     # ------------------------------------------------------------------
-    # SP-22 (NEW) — Pearcey log-log decay rate λ^{-3/4}
+    # SP-22 — Pearcey log-log decay rate λ^{-3/4}
     # ------------------------------------------------------------------
     def test_sp22_pearcey_decay_rate(self):
         """Empirical log-log slope of |I(λ)| for Pearcey must be close to -3/4."""
@@ -481,7 +491,7 @@ class TestStationaryPhase:
         assert target - 0.06 < slope < target + 0.06
 
     # ------------------------------------------------------------------
-    # SP-23 (NEW) — Airy 1D vs direct quadrature
+    # SP-23 — Airy 1D vs direct quadrature
     # ------------------------------------------------------------------
     def test_sp23_airy_1d_vs_quadrature(self):
         """Airy 1D formula within 20% of direct numerical integral."""
@@ -490,7 +500,7 @@ class TestStationaryPhase:
         lam = 60
         cp = _sp_analyzer(phi, 1, [x]).analyze_point(np.array([0.]))
         res = AsymptoticEvaluator().evaluate(cp, lam)
-        # Integrate over a moderately wide window; Airy integrals converge slowly
+        # Airy integrals converge slowly: use a moderately wide window.
         ref = numerical_integral_1d(phi, 1, x, lam, bounds=(-5, 5), n=50_001)
         assert relative_error(res.leading_term, ref) < 0.20
 
@@ -502,11 +512,11 @@ class TestStationaryPhase:
 class TestLaplace:
     """
     22 tests for the Laplace method:
-    - Structural (method stamping, positive-definite Hessian warning)
-    - Analytical (exact formula for pure-Gaussian potentials)
-    - Numerical (comparison with reference quadrature, 1D and 2D)
-    - Correction terms (amplitude curvature, anharmonicity)
-    - Edge cases (very large λ, amplitude zero at minimum, 2D coupling)
+      - Structural (method stamping, positive-definite Hessian warning)
+      - Analytical (exact formula for pure-Gaussian potentials)
+      - Numerical (comparison with reference quadrature, 1D and 2D)
+      - Correction terms (amplitude curvature, anharmonicity)
+      - Edge cases (very large λ, amplitude zero at minimum, 2D coupling)
     """
 
     # ------------------------------------------------------------------
@@ -544,24 +554,19 @@ class TestLaplace:
             assert relative_error(np.real(res.leading_term), exact) < 0.005
 
     # ------------------------------------------------------------------
-    # LAP-04 — Anisotropic 2D Gaussian exact det  [FIXED]
+    # LAP-04 — Anisotropic 2D Gaussian exact det
     # ------------------------------------------------------------------
     def test_lap04_anisotropic_2d(self):
         """ψ = x²/2 + 2y²: H = diag(1,4), det H = 4, √det = 2.
-        Exact I = 2π/(λ · √det H) = 2π/(2λ) = π/λ within 1%.
-
-        Original test had 2π/(λ√4) which evaluates to π/λ, but was
-        written as √4 (ambiguous); this version is explicit.
+        Exact I = 2π/(λ·√det H) = 2π/(2λ) = π/λ within 1%.
         """
         x, y = sp.symbols('x y')
         phi = x**2/2 + 2*y**2          # H = diag(1, 4), det H = 4
         cp = _lap_analyzer(phi, 1, [x, y]).analyze_point(np.zeros(2))
         lam = 100
         res = AsymptoticEvaluator().evaluate(cp, lam)
-        # Leading term: (2π/λ) / √(det H) = (2π/λ) / √4 = (2π/λ)/2 = π/λ
         exact = np.pi / lam
         assert relative_error(np.real(res.leading_term), exact) < 0.01
-        # Also verify the Hessian determinant is correctly stored as 4.
         assert abs(np.real(cp.hessian_det) - 4.0) < 1e-6
 
     # ------------------------------------------------------------------
@@ -575,8 +580,8 @@ class TestLaplace:
         cp = _lap_analyzer(phi, 1, [x]).analyze_point(np.array([0.]))
         res = AsymptoticEvaluator().evaluate(cp, lam)
         ref = numerical_laplace_1d(phi, 1, x, lam, 0.0)
-        err_lead  = relative_error(np.real(res.leading_term), ref)
-        err_total = relative_error(np.real(res.total_value),  ref)
+        err_lead = relative_error(np.real(res.leading_term), ref)
+        err_total = relative_error(np.real(res.total_value), ref)
         assert err_total < err_lead * 1.001
 
     # ------------------------------------------------------------------
@@ -756,7 +761,7 @@ class TestLaplace:
     def test_lap19_result_is_real(self):
         """For real ψ and real a, the Laplace result must be (nearly) real."""
         x, y = sp.symbols('x y')
-        phi = x**2/2 + y**2/2 + sp.Rational(1,10)*x**3
+        phi = x**2/2 + y**2/2 + sp.Rational(1, 10)*x**3
         cp = _lap_analyzer(phi, 1, [x, y]).analyze_point(np.zeros(2))
         res = AsymptoticEvaluator().evaluate(cp, 100)
         assert abs(np.imag(res.total_value)) < 1e-10 * abs(np.real(res.total_value)) + 1e-15
@@ -772,7 +777,7 @@ class TestLaplace:
         assert res.method == IntegralMethod.LAPLACE
 
     # ------------------------------------------------------------------
-    # LAP-21 (NEW) — Correction term has the right sign / direction
+    # LAP-21 — Correction term has the right sign / direction
     # ------------------------------------------------------------------
     def test_lap21_correction_direction(self):
         """For ψ = x²/2 + c·x³ with c>0 the correction must move the
@@ -783,15 +788,13 @@ class TestLaplace:
         cp = _lap_analyzer(phi, 1, [x]).analyze_point(np.array([0.]))
         res = AsymptoticEvaluator().evaluate(cp, lam)
         ref = numerical_laplace_1d(phi, 1, x, lam, 0.0)
-        # correction_term must be non-trivially non-zero
         assert abs(res.correction_term) > 1e-10
-        # Total must be closer to ref than leading alone
-        err_lead  = abs(np.real(res.leading_term) - ref)
+        err_lead = abs(np.real(res.leading_term) - ref)
         err_total = abs(np.real(res.total_value) - ref)
         assert err_total <= err_lead * 1.001
 
     # ------------------------------------------------------------------
-    # LAP-22 (NEW) — Correction term magnitude scales as λ^{-1} relative to leading
+    # LAP-22 — Correction magnitude scales as λ^{-1} relative to leading
     # ------------------------------------------------------------------
     def test_lap22_correction_scales_as_inverse_lambda(self):
         """Ratio |I₁/I₀| must scale as λ^{-1} (slope ≈ -1 on log-log)."""
@@ -811,17 +814,28 @@ class TestLaplace:
 
 
 # ============================================================================
-# Section 4 — SADDLE_POINT tests (22 cases)
+# Section 4 — SADDLE_POINT tests (27 cases)
 # ============================================================================
 
 class TestSaddlePoint:
     """
-    22 tests for the saddle-point method:
-    - Structural (method stamping, saddle location in ℂⁿ)
-    - Analytical (complex Gaussian, known exact values)
-    - Convergence (λ^{-n/2} decay)
-    - Picard-Lefschetz warning always emitted
-    - Edge cases (degenerate saddle, purely imaginary shift)
+    27 tests for the saddle-point method.
+
+    Reference convention
+    --------------------
+    The integral is I(λ) = ∫ a(x) exp(iλφ(x)) dx.  For a complex Gaussian
+    φ = ½ Σ cⱼ xⱼ² with Im cⱼ > 0 the real-axis integral converges and
+
+        I(λ) = (2π/λ)^(n/2) · a(0) · ∏ⱼ (−i cⱼ)^(−1/2),
+
+    each square root being the principal one (Re(−i cⱼ) > 0 here, so no
+    branch ambiguity).  Equivalently, for isotropic 2D:  I = 2πi/(λc).
+    The factor e^{iπn/4} relative to (2π/λ)^{n/2}/√det H is the rotation
+    carried by the i in the exponent — it must NOT be dropped.
+
+    Coverage: structure, exact complex Gaussians, quadrature cross-checks,
+    O(1/λ) correction, branch convention, decay rates, Picard-Lefschetz
+    warning, degenerate saddles.
     """
 
     # ------------------------------------------------------------------
@@ -843,8 +857,15 @@ class TestSaddlePoint:
             cp = an.analyze_point(saddles[0])
         return cp, se
 
+    @staticmethod
+    def _evaluate(cp, lam):
+        """Evaluate with the (always emitted) contour warning suppressed."""
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', RuntimeWarning)
+            return AsymptoticEvaluator().evaluate(cp, lam)
+
     # ------------------------------------------------------------------
-    # SP2-01 — Method stamp
+    # SDL-01 — Method stamp
     # ------------------------------------------------------------------
     def test_sdl01_method_stamp(self):
         """analyze_point stamps method=SADDLE_POINT on the CriticalPoint."""
@@ -854,7 +875,7 @@ class TestSaddlePoint:
         assert cp.method == IntegralMethod.SADDLE_POINT
 
     # ------------------------------------------------------------------
-    # SP2-02 — Saddle found at origin for φ = (½+¼i)(x²+y²)
+    # SDL-02 — Saddle found at origin for φ = (½+¼i)(x²+y²)
     # ------------------------------------------------------------------
     def test_sdl02_saddle_at_origin(self):
         """∇φ=0 at origin for a radially symmetric complex phase."""
@@ -865,28 +886,29 @@ class TestSaddlePoint:
         assert np.linalg.norm(np.imag(cp.position)) < 1e-5
 
     # ------------------------------------------------------------------
-    # SP2-03 — Complex Gaussian 2D exact value
+    # SDL-03 — Complex Gaussian 2D exact value  [FIXED]
     # ------------------------------------------------------------------
     def test_sdl03_complex_gaussian_exact(self):
         """
-        φ = c·(x²+y²)/2  with c = 1+i/2 (complex constant).
-        Exact: I = 2π/(λc) = 2π/(λ(1+i/2)).
+        φ = c·(x²+y²)/2 with c = 1+i/2.
+
+        ∫∫ exp(iλφ) dx dy = 2π/(λ·(−i c)) = 2πi/(λ c).
+        The old reference 2π/(λc) omitted the i of the exponent and was
+        off by the phase i (relative error √2).
         Saddle at origin, det H = c².
         """
         x, y = sp.symbols('x y')
         c = 1 + sp.I/2
         phi = c * (x**2 + y**2) / 2
-        cp, se = self._find_and_analyze(phi, 1, [x, y], [0., 0.])
+        cp, _ = self._find_and_analyze(phi, 1, [x, y], [0., 0.])
         lam = 100
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)
-            res = AsymptoticEvaluator().evaluate(cp, lam)
+        res = self._evaluate(cp, lam)
         c_num = complex(c)
-        exact = 2 * np.pi / (lam * c_num)
+        exact = 2 * np.pi / (lam * (-1j * c_num))     # = 2πi/(λ c)
         assert relative_error(res.leading_term, exact) < 0.02
 
     # ------------------------------------------------------------------
-    # SP2-04 — Picard-Lefschetz warning always emitted
+    # SDL-04 — Picard-Lefschetz warning always emitted
     # ------------------------------------------------------------------
     def test_sdl04_picard_lefschetz_warning(self):
         """evaluate() must always emit a RuntimeWarning about contour validity."""
@@ -897,83 +919,79 @@ class TestSaddlePoint:
             AsymptoticEvaluator().evaluate(cp, 50)
 
     # ------------------------------------------------------------------
-    # SP2-05 — Decay rate λ^{-1} (n=2)
+    # SDL-05 — Decay rate λ^{-1} (n=2)
     # ------------------------------------------------------------------
     def test_sdl05_decay_rate_2d(self):
         """Empirical slope of |I₀(λ)| must be close to -1 (n/2 = 1)."""
         x, y = sp.symbols('x y')
         phi = (x**2 + y**2)/2 + sp.I*(x**2 + y**2)/4
         cp, _ = self._find_and_analyze(phi, 1, [x, y], [0., 0.])
-        ev = AsymptoticEvaluator()
         lams = np.array([50., 100., 200., 400.])
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)
-            vals = np.array([abs(ev.evaluate(cp, l).leading_term) for l in lams])
+        vals = np.array([abs(self._evaluate(cp, l).leading_term) for l in lams])
         slope = np.polyfit(np.log(lams), np.log(vals), 1)[0]
         assert -1.15 < slope < -0.85
 
     # ------------------------------------------------------------------
-    # SP2-06 — 1D complex Gaussian exact value
+    # SDL-06 — 1D complex Gaussian exact value  [FIXED]
     # ------------------------------------------------------------------
     def test_sdl06_1d_complex_gaussian(self):
-        """φ = (1+2i)·x²/2: I = √(2π/λ) / √(1+2i) within 2%."""
+        """φ = (1+2i)x²/2: I = √(2π/λ)/√(−i(1+2i)) = √(2π/λ)/√(2−i).
+
+        The old reference √(2π/λ)/√(1+2i) was off by e^{iπ/4}
+        (relative error 2 sin(π/8) ≈ 0.7654).
+        """
         x = sp.Symbol('x')
         phi = (1 + 2*sp.I) * x**2 / 2
         cp, _ = self._find_and_analyze(phi, 1, [x], [0.])
         lam = 100
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)
-            res = AsymptoticEvaluator().evaluate(cp, lam)
+        res = self._evaluate(cp, lam)
         c = 1 + 2j
-        exact = np.sqrt(2 * np.pi / lam) / np.sqrt(c)
+        exact = np.sqrt(2 * np.pi / lam) / np.sqrt(-1j * c)
         assert relative_error(res.leading_term, exact) < 0.02
 
     # ------------------------------------------------------------------
-    # SP2-07 — result method field
+    # SDL-07 — result method field
     # ------------------------------------------------------------------
     def test_sdl07_contribution_method_field(self):
         """AsymptoticContribution.method must equal SADDLE_POINT."""
         x = sp.Symbol('x')
         phi = (1 + sp.I) * x**2 / 2
         cp, _ = self._find_and_analyze(phi, 1, [x], [0.])
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)
-            res = AsymptoticEvaluator().evaluate(cp, 100)
+        res = self._evaluate(cp, 100)
         assert res.method == IntegralMethod.SADDLE_POINT
 
     # ------------------------------------------------------------------
-    # SP2-08 — Non-unit amplitude at saddle
+    # SDL-08 — Non-unit amplitude at saddle
     # ------------------------------------------------------------------
     def test_sdl08_non_unit_amplitude(self):
         """Amplitude a=3 is correctly captured in the leading term."""
         x, y = sp.symbols('x y')
         phi = (1 + sp.I) * (x**2 + y**2) / 2
-        cp, _ = self._find_and_analyze(phi, 3, [x, y], [0., 0.])
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)
-            res_3 = AsymptoticEvaluator().evaluate(cp, 100)
-        phi2 = (1 + sp.I) * (x**2 + y**2) / 2
-        cp1, _ = self._find_and_analyze(phi2, 1, [x, y], [0., 0.])
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)
-            res_1 = AsymptoticEvaluator().evaluate(cp1, 100)
+        cp3, _ = self._find_and_analyze(phi, 3, [x, y], [0., 0.])
+        cp1, _ = self._find_and_analyze(phi, 1, [x, y], [0., 0.])
+        res_3 = self._evaluate(cp3, 100)
+        res_1 = self._evaluate(cp1, 100)
         assert relative_error(res_3.leading_term, 3 * res_1.leading_term) < 1e-8
 
     # ------------------------------------------------------------------
-    # SP2-09 — Correction term is zero (not implemented for saddle)
+    # SDL-09 — Zero correction for constant amplitude + quadratic phase
     # ------------------------------------------------------------------
-    def test_sdl09_no_correction_term(self):
-        """Correction term must be exactly 0j for saddle-point evaluation."""
+    def test_sdl09_zero_correction_for_constant_amplitude(self):
+        """a ≡ 1 and φ purely quadratic ⇒ the O(1/λ) factor vanishes.
+
+        NOTE: the saddle evaluator DOES compute corrections (it delegates
+        to the complex-aware Morse formula); the zero here comes from
+        ∇a = ∇²a = D³φ = D⁴φ = 0, not from a missing implementation.
+        See SDL-25/26 for a non-trivial correction.
+        """
         x, y = sp.symbols('x y')
         phi = (1 + sp.I) * (x**2 + y**2) / 2
         cp, _ = self._find_and_analyze(phi, 1, [x, y], [0., 0.])
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)
-            res = AsymptoticEvaluator().evaluate(cp, 100)
+        res = self._evaluate(cp, 100)
         assert res.correction_term == 0j
 
     # ------------------------------------------------------------------
-    # SP2-10 — Degenerate saddle returns zero + warning
+    # SDL-10 — Degenerate saddle returns zero + warning
     # ------------------------------------------------------------------
     def test_sdl10_degenerate_saddle_zero(self):
         """det H ≈ 0: SaddlePointEvaluator returns 0 with RuntimeWarning."""
@@ -993,7 +1011,7 @@ class TestSaddlePoint:
         assert res.total_value == 0j
 
     # ------------------------------------------------------------------
-    # SP2-11 — Imaginary shift of saddle from real axis
+    # SDL-11 — Imaginary shift of saddle from real axis
     # ------------------------------------------------------------------
     def test_sdl11_imaginary_shift(self):
         """φ = (1+i)/2 · x²: saddle still at 0."""
@@ -1003,36 +1021,36 @@ class TestSaddlePoint:
         assert abs(np.real(cp.position[0])) < 1e-5
 
     # ------------------------------------------------------------------
-    # SP2-12 — order_leading is n/2
+    # SDL-12 — order_leading is n/2
     # ------------------------------------------------------------------
     def test_sdl12_order_leading(self):
         """order_leading must equal dim/2 = 1 for n=2."""
         x, y = sp.symbols('x y')
         phi = (1 + sp.I) * (x**2 + y**2) / 2
         cp, _ = self._find_and_analyze(phi, 1, [x, y], [0., 0.])
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)
-            res = AsymptoticEvaluator().evaluate(cp, 100)
+        res = self._evaluate(cp, 100)
         assert res.order_leading == pytest.approx(1.0)
 
     # ------------------------------------------------------------------
-    # SP2-13 — Anisotropic complex Hessian
+    # SDL-13 — Anisotropic complex Hessian  [FIXED]
     # ------------------------------------------------------------------
     def test_sdl13_anisotropic_complex_hessian(self):
-        """φ = (1+i)x²/2 + (2+3i)y²/2: det H = (1+i)(2+3i), verify formula."""
+        """φ = (1+i)x²/2 + (2+3i)y²/2.
+
+        I = (2π/λ) / [√(−i c₁)·√(−i c₂)] — product of per-eigenvalue
+        principal roots (the module's convention), NOT √(c₁c₂).
+        """
         x, y = sp.symbols('x y')
         phi = (1 + sp.I)*x**2/2 + (2 + 3*sp.I)*y**2/2
         cp, _ = self._find_and_analyze(phi, 1, [x, y], [0., 0.])
         lam = 100
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)
-            res = AsymptoticEvaluator().evaluate(cp, lam)
-        c1, c2 = 1+1j, 2+3j
-        exact = (2*np.pi/lam) / np.sqrt(c1 * c2)
+        res = self._evaluate(cp, lam)
+        c1, c2 = 1 + 1j, 2 + 3j
+        exact = (2 * np.pi / lam) / (np.sqrt(-1j * c1) * np.sqrt(-1j * c2))
         assert relative_error(res.leading_term, exact) < 0.02
 
     # ------------------------------------------------------------------
-    # SP2-14 — find_saddle_points deduplicates results
+    # SDL-14 — find_saddle_points deduplicates results
     # ------------------------------------------------------------------
     def test_sdl14_deduplication(self):
         """Two identical real guesses must yield at most one saddle point."""
@@ -1044,37 +1062,31 @@ class TestSaddlePoint:
         assert len(saddles) == 1
 
     # ------------------------------------------------------------------
-    # SP2-15 — 1D decay rate λ^{-1/2}
+    # SDL-15 — 1D decay rate λ^{-1/2}
     # ------------------------------------------------------------------
     def test_sdl15_decay_rate_1d(self):
         """Empirical slope for 1D complex Gaussian must be close to -0.5."""
         x = sp.Symbol('x')
         phi = (1 + sp.I) * x**2 / 2
         cp, _ = self._find_and_analyze(phi, 1, [x], [0.])
-        ev = AsymptoticEvaluator()
         lams = np.array([50., 100., 200., 400.])
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)
-            vals = np.array([abs(ev.evaluate(cp, l).leading_term) for l in lams])
+        vals = np.array([abs(self._evaluate(cp, l).leading_term) for l in lams])
         slope = np.polyfit(np.log(lams), np.log(vals), 1)[0]
         assert -0.55 < slope < -0.45
 
     # ------------------------------------------------------------------
-    # SP2-16 — Large λ stability
+    # SDL-16 — Large λ stability
     # ------------------------------------------------------------------
     def test_sdl16_high_lambda_stability(self):
         """Result must be finite for λ up to 1e5."""
         x, y = sp.symbols('x y')
         phi = (1 + sp.I) * (x**2 + y**2) / 2
         cp, _ = self._find_and_analyze(phi, 1, [x, y], [0., 0.])
-        ev = AsymptoticEvaluator()
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)
-            for lam in [1e3, 1e4, 1e5]:
-                assert np.isfinite(ev.evaluate(cp, lam).total_value)
+        for lam in [1e3, 1e4, 1e5]:
+            assert np.isfinite(self._evaluate(cp, lam).total_value)
 
     # ------------------------------------------------------------------
-    # SP2-17 — Phase value at saddle is correctly stored
+    # SDL-17 — Phase value at saddle is correctly stored
     # ------------------------------------------------------------------
     def test_sdl17_phase_value_at_saddle(self):
         """φ(0,0) = 0 for radially symmetric phase centred at origin."""
@@ -1084,7 +1096,7 @@ class TestSaddlePoint:
         assert abs(cp.phase_value) < 1e-10
 
     # ------------------------------------------------------------------
-    # SP2-18 — Hessian inverse stored for Morse-type saddle
+    # SDL-18 — Hessian inverse stored for Morse-type saddle
     # ------------------------------------------------------------------
     def test_sdl18_hessian_inv_stored(self):
         """For a non-degenerate saddle, hessian_inv must not be None."""
@@ -1094,22 +1106,20 @@ class TestSaddlePoint:
         assert cp.hessian_inv is not None
 
     # ------------------------------------------------------------------
-    # SP2-19 — Exponential decay from Im(φ) in the result
+    # SDL-19 — λ-scaling of the modulus
     # ------------------------------------------------------------------
     def test_sdl19_exponential_damping(self):
-        """For φ = (1+2i)x²/2: exp(-λ Im φ(0)) = 1, but scaling checks."""
+        """For φ = (1+2i)x²/2 at the origin: |I(200)|/|I(100)| = 2^{-1/2}."""
         x = sp.Symbol('x')
         phi = (1 + 2*sp.I) * x**2 / 2
         cp, _ = self._find_and_analyze(phi, 1, [x], [0.])
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)
-            res100 = abs(AsymptoticEvaluator().evaluate(cp, 100).leading_term)
-            res200 = abs(AsymptoticEvaluator().evaluate(cp, 200).leading_term)
+        res100 = abs(self._evaluate(cp, 100).leading_term)
+        res200 = abs(self._evaluate(cp, 200).leading_term)
         ratio = res200 / res100
         assert 0.6 < ratio < 0.85
 
     # ------------------------------------------------------------------
-    # SP2-20 — AUTO correctly resolves to SADDLE_POINT for complex φ
+    # SDL-20 — AUTO correctly resolves to SADDLE_POINT for complex φ
     # ------------------------------------------------------------------
     def test_sdl20_auto_detection(self):
         """AUTO method on a genuinely complex φ must resolve to SADDLE_POINT."""
@@ -1119,54 +1129,152 @@ class TestSaddlePoint:
         assert an.method == IntegralMethod.SADDLE_POINT
 
     # ------------------------------------------------------------------
-    # SP2-21 (NEW) — 2D saddle formula vs exact analytic value
+    # SDL-21 — 2D saddle formula vs exact analytic value  [FIXED]
     # ------------------------------------------------------------------
     def test_sdl21_2d_formula_vs_exact(self):
-        """φ = c(x²+y²)/2 with c = 1+i/2: exact I = 2π/(λc) within 2%.
+        """φ = c(x²+y²)/2, c = 1+i/2: exact I = 2π/(λ(−ic)) = 2πi/(λc).
 
-        For a pure complex Gaussian the saddle-point formula is exact.
-        We use the analytic value rather than numerical quadrature because
-        the 2D oscillatory integral over a finite window is unreliable at
-        moderate λ — the integrand's oscillations (Re c ≠ 0) and decay
-        (Im c ≠ 0) require a carefully matched window for each λ, making
-        direct quadrature a poor reference here.
+        For a pure complex Gaussian with Im c > 0 the saddle-point formula
+        is exact (the real-axis integral is absolutely convergent and is
+        its own steepest-descent evaluation).  det H = c², but the correct
+        geometric factor is det(−iH)^{−1/2} = 1/(−ic), not 1/√(c²).
         """
         x, y = sp.symbols('x y')
         c = 1 + sp.I / 2
         phi = c * (x**2 + y**2) / 2
         cp, _ = self._find_and_analyze(phi, 1, [x, y], [0., 0.])
         lam = 80
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)
-            res = AsymptoticEvaluator().evaluate(cp, lam)
-        # Exact: (2π/λ)^(2/2) / √(det H)  where det H = c²
-        # = (2π/λ) / c  (principal sqrt of c² is c for Re(c)>0)
+        res = self._evaluate(cp, lam)
         c_num = complex(c)
-        exact = 2 * np.pi / (lam * c_num)
+        exact = 2 * np.pi / (lam * (-1j * c_num))
         assert relative_error(res.leading_term, exact) < 0.02
 
     # ------------------------------------------------------------------
-    # SP2-22 (NEW) — 1D saddle formula vs exact analytic value
+    # SDL-22 — 1D saddle formula vs exact analytic value  [FIXED]
     # ------------------------------------------------------------------
     def test_sdl22_1d_formula_vs_exact(self):
-        """φ = (1+2i)x²/2: exact I = √(2π/λ) / √(1+2i) within 2%.
+        """φ = (1+2i)x²/2: exact I = √(2π/λ)/√(2−i) within 2%.
 
-        For a pure complex Gaussian the saddle-point formula is exact.
-        Numerical quadrature of exp(iλ(1+2i)x²/2) over a finite real
-        interval is unreliable because the integrand both oscillates and
-        decays, and convergence of the truncation error depends sensitively
-        on the window width relative to λ.
+        exp(iλ(1+2i)x²/2) = exp(−λ(2−i)x²/2), a convergent complex
+        Gaussian; the principal root of −ic = 2−i is unambiguous
+        (Re(2−i) > 0).
         """
         x = sp.Symbol('x')
         phi = (1 + 2*sp.I) * x**2 / 2
         cp, _ = self._find_and_analyze(phi, 1, [x], [0.])
         lam = 80
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', RuntimeWarning)
-            res = AsymptoticEvaluator().evaluate(cp, lam)
+        res = self._evaluate(cp, lam)
         c = 1 + 2j
-        exact = np.sqrt(2 * np.pi / lam) / np.sqrt(c)
+        exact = np.sqrt(2 * np.pi / lam) / np.sqrt(-1j * c)
         assert relative_error(res.leading_term, exact) < 0.02
+
+    # ------------------------------------------------------------------
+    # SDL-23 (NEW) — 2D complex Gaussian vs direct quadrature
+    # ------------------------------------------------------------------
+    def test_sdl23_2d_vs_quadrature(self):
+        """Independent check of the phase convention by 2D quadrature.
+
+        With c = 1+i/2 the damping exp(−λr²/4) makes the ±6/√λ window
+        ≈4 Gaussian widths wide, so truncation is O(1e-4) relative and
+        the grid resolves the oscillation (λ Re(c) x ≲ 54 rad/unit).
+        """
+        x, y = sp.symbols('x y')
+        c = 1 + sp.I/2
+        phi = c * (x**2 + y**2) / 2
+        cp, _ = self._find_and_analyze(phi, 1, [x, y], [0., 0.])
+        lam = 80
+        res = self._evaluate(cp, lam)
+        ref = numerical_saddle_2d(phi, 1, x, y, lam)
+        assert relative_error(res.leading_term, ref) < 5e-3
+
+    # ------------------------------------------------------------------
+    # SDL-24 (NEW) — 1D complex Gaussian vs direct quadrature
+    # ------------------------------------------------------------------
+    def test_sdl24_1d_vs_quadrature(self):
+        """φ = (1+2i)x²/2: integrand = exp(−λ(2−i)x²/2).
+
+        On [-0.6, 0.6] at λ=80 the truncation is ~e^{-28}, so the
+        trapezoidal reference is essentially exact.
+        """
+        x = sp.Symbol('x')
+        phi = (1 + 2*sp.I) * x**2 / 2
+        cp, _ = self._find_and_analyze(phi, 1, [x], [0.])
+        lam = 80
+        res = self._evaluate(cp, lam)
+        ref = numerical_integral_1d(phi, 1, x, lam, bounds=(-0.6, 0.6),
+                                    n=30_001)
+        assert relative_error(res.leading_term, ref) < 1e-6
+
+    # ------------------------------------------------------------------
+    # SDL-25 (NEW) — O(1/λ) correction is present and exact for a = 1+x²
+    # ------------------------------------------------------------------
+    def test_sdl25_correction_exact_for_quadratic_amplitude(self):
+        """φ = c r²/2, a = 1+x²: the expansion terminates at O(1/λ).
+
+        Exact:  I = G·(1 + ⟨x²⟩),  G = 2π/(λ(−ic)),  ⟨x²⟩ = i/(λc).
+        Module: correction factor = −½Tr(H⁻¹∇²a) = −1/c, divided by iλ
+                ⇒ i/(λc) — identical.  Guards against a regression to
+                "no correction term for saddle points".
+        """
+        x, y = sp.symbols('x y')
+        c = 1 + sp.I
+        phi = c * (x**2 + y**2) / 2
+        amp = 1 + x**2
+        cp, _ = self._find_and_analyze(phi, amp, [x, y], [0., 0.])
+        lam = 100
+        res = self._evaluate(cp, lam)
+        c_num = complex(c)
+        G = 2 * np.pi / (lam * (-1j * c_num))
+        exact_total = G * (1 + 1j / (lam * c_num))
+        assert abs(res.correction_term) > 0
+        assert relative_error(res.leading_term, G) < 1e-9
+        assert relative_error(res.total_value, exact_total) < 1e-9
+
+    # ------------------------------------------------------------------
+    # SDL-26 (NEW) — Correction scales as λ^{-1} relative to leading
+    # ------------------------------------------------------------------
+    def test_sdl26_correction_scales_as_inverse_lambda(self):
+        """|I₁/I₀| must halve when λ doubles (slope ≈ −1 on log-log)."""
+        x, y = sp.symbols('x y')
+        phi = (1 + sp.I) * (x**2 + y**2) / 2
+        amp = 1 + x**2
+        cp, _ = self._find_and_analyze(phi, amp, [x, y], [0., 0.])
+        lams = np.array([50., 100., 200., 400.])
+        ratios = []
+        for lam in lams:
+            res = self._evaluate(cp, lam)
+            ratios.append(abs(res.correction_term) / abs(res.leading_term))
+        ratios = np.array(ratios)
+        assert np.all(ratios > 0)
+        slope = np.polyfit(np.log(lams), np.log(ratios), 1)[0]
+        assert -1.15 < slope < -0.85
+
+    # ------------------------------------------------------------------
+    # SDL-27 (NEW) — Branch convention with Re c < 0
+    # ------------------------------------------------------------------
+    def test_sdl27_branch_negative_real_part(self):
+        """c = −1/2 + i: per-eigenvalue principal roots, not √det H.
+
+        Here det H = c² wraps the branch cut, so 1/√(c²) = −1/c differs
+        from the correct 1/(−ic) by a factor i.  The module uses
+        ∏ⱼ(−iμⱼ)^{−1/2}, which stays on the analytic continuation of the
+        convergent real-axis integral (Re(−ic) = 1 > 0).
+        """
+        x, y = sp.symbols('x y')
+        c = -sp.Rational(1, 2) + sp.I
+        phi = c * (x**2 + y**2) / 2
+        cp, _ = self._find_and_analyze(phi, 1, [x, y], [0., 0.])
+        lam = 80
+        res = self._evaluate(cp, lam)
+        c_num = complex(c)
+        exact = 2 * np.pi / (lam * (-1j * c_num))
+        assert relative_error(res.leading_term, exact) < 1e-9
+        # Independent quadrature confirmation (damping exp(−λr²/2)).
+        ref = numerical_saddle_2d(phi, 1, x, y, lam)
+        assert relative_error(res.leading_term, ref) < 1e-3
+        # Regression guard: the old root-of-determinant formula is wrong.
+        naive = (2 * np.pi / lam) / np.sqrt(c_num**2)
+        assert relative_error(naive, exact) > 0.1
 
 
 # ============================================================================
@@ -1219,9 +1327,9 @@ class TestAutoDetection:
                              IntegralMethod.LAPLACE,
                              IntegralMethod.SADDLE_POINT)
 
-    def test_auto07_resolved_method_is_concrete(self):  # NEW
-        """After AUTO detection, method must be one of the three concrete values,
-        never AUTO itself, for all three phase types."""
+    def test_auto07_resolved_method_is_concrete(self):
+        """After AUTO detection, method must be one of the three concrete
+        values, never AUTO itself, for all three phase types."""
         x, y = sp.symbols('x y')
         phases = [
             x**2/2 + y**2/2,
@@ -1238,7 +1346,7 @@ class TestAutoDetection:
 
 
 # ============================================================================
-# Section 6 — AsymptoticEvaluator guard clause tests (3 cases)  [NEW SECTION]
+# Section 6 — AsymptoticEvaluator guard clause tests (3 cases)
 # ============================================================================
 
 class TestEvaluatorGuards:
@@ -1274,14 +1382,14 @@ class TestEvaluatorGuards:
 
 
 # ============================================================================
-# Section 7 — find_critical_points tests (5 cases)  [NEW SECTION]
+# Section 7 — find_critical_points tests (5 cases)
 # ============================================================================
 
 class TestFindCriticalPoints:
     """
-    5 tests for Analyzer.find_critical_points(), covering multiple distinct
-    critical points, domain-bounded search, default (no-guess) behaviour,
-    out-of-domain filtering, and the importability of the caustics helper.
+    5 tests for Analyzer.find_critical_points(): multiple distinct points,
+    domain-bounded search, default (no-guess) behaviour, and importability
+    of the caustics helper.
     """
 
     def test_fcp01_single_critical_point_at_origin(self):
@@ -1293,7 +1401,7 @@ class TestFindCriticalPoints:
         assert np.linalg.norm(pts[0]) < 1e-4
 
     def test_fcp02_multiple_distinct_critical_points(self):
-        """φ = cos(x)·cos(y): multiple critical points found with multiple guesses."""
+        """φ = cos(x)·cos(y): multiple critical points with multiple guesses."""
         x, y = sp.symbols('x y')
         phi = sp.cos(x) * sp.cos(y)
         an = _sp_analyzer(phi, 1, [x, y])
@@ -1304,20 +1412,19 @@ class TestFindCriticalPoints:
             np.array([np.pi, np.pi]),
         ]
         pts = an.find_critical_points(guesses)
-        # Should find at least 2 distinct critical points
         assert len(pts) >= 2
 
     def test_fcp03_default_no_guess_finds_origin(self):
         """With no initial_guesses supplied, the default [0,…] finds the origin."""
         x, y = sp.symbols('x y')
         an = _sp_analyzer(x**2/2 + y**2/2, 1, [x, y])
-        pts = an.find_critical_points()           # uses default None → [zeros]
+        pts = an.find_critical_points()
         assert len(pts) >= 1
         distances = [np.linalg.norm(p) for p in pts]
         assert min(distances) < 1e-4
 
     def test_fcp04_domain_bounded_search(self):
-        """φ = (x-3)² + y²: only the off-origin minimum is found when domain
+        """φ = (x-3)² + y²: the off-origin minimum is found when the domain
         is centred at (3, 0)."""
         x, y = sp.symbols('x y')
         phi = (x - 3)**2 + y**2
@@ -1343,21 +1450,20 @@ class TestFindCriticalPoints:
 
 class TestVisualizer:
     """
-    4 smoke tests: verify that the visualizer methods run without exception
-    for each of the three methods.  Matplotlib display is suppressed.
+    4 smoke tests: the visualizer methods must run without exception for
+    each of the three methods.  Matplotlib display is suppressed.
     """
 
     @pytest.fixture(autouse=True)
     def _patch_show(self, monkeypatch):
         """Suppress plt.show() during all visualizer tests."""
-        import matplotlib.pyplot as plt
-        monkeypatch.setattr(plt, 'show', lambda: None)
         import matplotlib
         matplotlib.use('Agg')
+        import matplotlib.pyplot as plt
+        monkeypatch.setattr(plt, 'show', lambda: None)
 
     def test_viz01_stationary_phase_all_plots(self):
-        """plot_phase_landscape, plot_integrand and plot_asymptotic_convergence
-        must run without error for a 2D STATIONARY_PHASE analyzer."""
+        """All three plots must run for a 2D STATIONARY_PHASE analyzer."""
         x, y = sp.symbols('x y')
         an = _sp_analyzer(x**2/2 + y**2/2, 1, [x, y])
         cp = an.analyze_point(np.zeros(2))
@@ -1365,7 +1471,8 @@ class TestVisualizer:
         bounds = ((-2, 2), (-2, 2))
         viz.plot_phase_landscape([cp], bounds=bounds)
         viz.plot_integrand(lam_value=20, bounds=bounds)
-        viz.plot_asymptotic_convergence(cp, lambda_start=10, lambda_end=200, num_points=10)
+        viz.plot_asymptotic_convergence(cp, lambda_start=10, lambda_end=200,
+                                        num_points=10)
 
     def test_viz02_laplace_all_plots(self):
         """All three visualizer methods must run for a LAPLACE analyzer."""
@@ -1376,14 +1483,14 @@ class TestVisualizer:
         bounds = ((-2, 2), (-2, 2))
         viz.plot_phase_landscape([cp], bounds=bounds)
         viz.plot_integrand(lam_value=10, bounds=bounds)
-        viz.plot_asymptotic_convergence(cp, lambda_start=10, lambda_end=200, num_points=10)
+        viz.plot_asymptotic_convergence(cp, lambda_start=10, lambda_end=200,
+                                        num_points=10)
 
     def test_viz03_saddle_point_convergence_plot(self):
-        """plot_asymptotic_convergence must run for a SADDLE_POINT CriticalPoint."""
+        """plot_asymptotic_convergence must run for a SADDLE_POINT point."""
         x, y = sp.symbols('x y')
         phi = (x**2 + y**2)/2 + sp.I*(x**2 + y**2)/4
-        an = Analyzer(phi, 1, [x, y],
-                      method=IntegralMethod.SADDLE_POINT)
+        an = Analyzer(phi, 1, [x, y], method=IntegralMethod.SADDLE_POINT)
         se = SaddlePointEvaluator()
         saddles = se.find_saddle_points(an, [np.zeros(2)])
         if not saddles:
@@ -1392,7 +1499,8 @@ class TestVisualizer:
             warnings.simplefilter('ignore', RuntimeWarning)
             cp = an.analyze_point(saddles[0])
         viz = AsymptoticVisualizer(an)
-        viz.plot_asymptotic_convergence(cp, lambda_start=10, lambda_end=200, num_points=10)
+        viz.plot_asymptotic_convergence(cp, lambda_start=10, lambda_end=200,
+                                        num_points=10)
 
     def test_viz04_backward_compat_alias(self):
         """StationaryPhaseVisualizer must be an alias for AsymptoticVisualizer."""
@@ -1410,9 +1518,9 @@ if __name__ == "__main__":
     print("Test counts by section:")
     print("  Section 2 — Stationary phase : 23 tests  (TestStationaryPhase)")
     print("  Section 3 — Laplace          : 22 tests  (TestLaplace)")
-    print("  Section 4 — Saddle-point     : 22 tests  (TestSaddlePoint)")
+    print("  Section 4 — Saddle-point     : 27 tests  (TestSaddlePoint)")
     print("  Section 5 — AUTO detection   :  7 tests  (TestAutoDetection)")
     print("  Section 6 — Evaluator guards :  3 tests  (TestEvaluatorGuards)")
     print("  Section 7 — find_crit_points :  5 tests  (TestFindCriticalPoints)")
     print("  Section 8 — Visualizer       :  4 tests  (TestVisualizer)")
-    print("  Total                        : 86 tests")
+    print("  Total                        : 91 test functions")
