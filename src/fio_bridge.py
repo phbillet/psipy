@@ -159,6 +159,7 @@ class EvalResult:
 # ─────────────────────────────────────────────────────────────────────────────
 
 class FourierIntegralOperator:
+    max_correction_ratio = 0.3     # threshold of the self-diagnostic in _collect_contributions
     """
     Generic Fourier Integral Operator with a free phase function.
 
@@ -323,6 +324,26 @@ class FourierIntegralOperator:
                 print(f"  [FIO] {analyzer.method.value}: {len(pts)} critical point(s) found")
         return pts
 
+    def seeds_from_state(self, u_phase_expr, y_ranges, n=41) -> List[np.ndarray]:
+        """Starting points for the critical-point search that need no ray tracing.
+
+        A critical point of  phi(x,y,theta)/lam + S_u(y)  satisfies  d_y(...) = 0.  For a phase of the form
+        (x-y).theta - H(x,theta) this reads  theta = grad S_u(y), a manifold parametrised by y alone.  Sampling it
+        densely over ``y_ranges`` gives (y, grad S_u(y)) seeds that cover every real critical point whose y lies in
+        the box, instead of a handful of hand-picked guesses (too few seeds silently miss critical points).
+        Requires dim(theta) == dim(y)."""
+        if len(self.vars_theta) != len(self.vars_y):
+            raise ValueError("seeds_from_state needs dim(theta) == dim(y)")
+        import itertools as _it
+        grad = lambdify(tuple(self.vars_y), [diff(u_phase_expr, v) for v in self.vars_y], 'numpy')
+        axes = [np.linspace(lo, hi, n) for lo, hi in y_ranges]
+        seeds = []
+        for yy in _it.product(*axes):
+            th = np.atleast_1d(np.asarray(grad(*yy), dtype=complex)).ravel()
+            th = th.real if np.all(th.imag == 0) else th
+            seeds.append(np.concatenate([np.asarray(yy, dtype=float), th]))
+        return seeds
+
     def _collect_contributions(
         self,
         analyzer : Analyzer,
@@ -358,6 +379,15 @@ class FourierIntegralOperator:
                 res = evaluator.evaluate(cp, self.lam)
                 total += fio_norm * res.total_value
                 contribs.append(res)
+                # Self-diagnostic: the first correction is O(1/lambda) relative to the leading term only far from a
+                # degeneracy.  A large ratio means the critical point is (nearly) degenerate for this lambda (fold, cusp...)
+                # and the Morse expansion is not reliable; a uniform (Airy/Pearcey) evaluator must be used.
+                lead_abs = abs(res.leading_term)
+                if lead_abs > 0 and abs(res.correction_term) > self.max_correction_ratio * lead_abs:
+                    msg = (f"Point {np.round(np.real(pt), 3)}: |correction/leading| = {abs(res.correction_term)/lead_abs:.2f} > "
+                           f"{self.max_correction_ratio}: the stationary-phase expansion is unreliable here "
+                           f"(near-degenerate critical point or lambda too small); use a uniform caustic evaluator.")
+                    warns.append(msg); warnings.warn(msg, RuntimeWarning, stacklevel=2)
                 if self.verbose:
                     print(
                         f"    pt={np.round(np.real(pt), 3)}, "
@@ -428,13 +458,11 @@ class FourierIntegralOperator:
         pts      = self._find_critical_points(analyzer, initial_guesses)
 
         if not pts:
-            warnings.warn(
-                "No critical points found. The integral is asymptotically "
-                "negligible  O(λ^{-∞}).",
-                RuntimeWarning,
-            )
+            msg = ("No critical point found from the given starting points. The integral is O(lambda^-inf) only if none exists; "
+                   "otherwise the search failed (try more/better starting points) or the point is degenerate.")
+            warnings.warn(msg, RuntimeWarning)
             return EvalResult(
-                x_val=x_eval_dict, value=0j, n_critical_points=0,
+                x_val=x_eval_dict, value=0j, n_critical_points=0, warnings_list=[msg],
             )
 
         value, contribs, warns = self._collect_contributions(analyzer, pts)
@@ -904,12 +932,10 @@ class PsiOpFIOBridge(FourierIntegralOperator):
         pts      = self._find_critical_points(analyzer, guesses)
 
         if not pts:
-            warnings.warn(
-                f"No critical points found at x={x_val}. "
-                "Returning zero contribution.",
-                RuntimeWarning,
-            )
-            return EvalResult(x_val=x_val, value=0j, n_critical_points=0)
+            msg = (f"No critical point found at x={x_val}. Returning zero: correct only if the integral is O(lambda^-inf) "
+                   "there; otherwise the search failed or the point is degenerate.")
+            warnings.warn(msg, RuntimeWarning)
+            return EvalResult(x_val=x_val, value=0j, n_critical_points=0, warnings_list=[msg])
 
         value, contribs, warns = self._collect_contributions(analyzer, pts)
         return EvalResult(
@@ -2057,3 +2083,57 @@ class CrossValidator:
         ax.grid(True, alpha=0.3)
         fig.tight_layout()
         plt.show()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# All-orders expansion of a pseudodifferential operator applied to a WKB state
+# ─────────────────────────────────────────────────────────────────────────────
+def psiop_on_wkb_expansion(symbol, x_vars, xi_vars, S, a, y_vars, lam, order, quantization='kohn-nirenberg'):
+    """All-orders expansion of  Op_h(p)(a e^{i lam S})(x),  h = 1/lam: e^{i lam S(x)} times a polynomial in h.
+
+    Left (Kohn-Nirenberg) quantization:  Op_h(p) u(x) = (lam/2pi)^n \\iint e^{i lam (x-y).xi} p(x,xi) u(y) dy dxi.
+    Expanding p around xi = grad S(x):
+        value = sum_alpha (1/alpha!) d_xi^alpha p(x, grad S(x)) * [ T^alpha a ](y=x),
+        T_j = h*(-i d/dy_j) + (d_j S(y) - d_j S(x))        (the T_j commute),
+    and each T^alpha a is O(h^ceil(|alpha|/2)), so |alpha| <= 2*order gives every term up to h^order.
+    Exact (a finite sum) for symbols polynomial in xi; an asymptotic series otherwise; valid for complex S.
+    Weyl symbols are first converted:  p_KN = exp(-(i h/2) d_x.d_xi) p_W  (truncated at h^order).
+
+    Returns a numpy-callable f(x_1..x_n, lam)."""
+    import itertools
+    import sympy as sp
+    h = sp.Symbol('h_', positive=True); n = len(x_vars)
+    p = symbol.subs(lam, 1/h)                      # symbols may depend explicitly on hbar = 1/lam (e.g. divergence-form operators)
+    if quantization.lower().startswith('weyl'):
+        term, tot = p, p
+        for k in range(1, order + 1):
+            term = sum(sp.diff(term, x_vars[j], xi_vars[j]) for j in range(n))*(-sp.I*h/2)/k      # (-ih/2)^k/k! (dx.dxi)^k p
+            tot += term
+        p = tot
+    gradS_y = [sp.diff(S, yv) for yv in y_vars]
+    gradS_x = [g.subs(dict(zip(y_vars, x_vars)), simultaneous=True) for g in gradS_y]
+    sub_xi = dict(zip(xi_vars, gradS_x)); sub_yx = dict(zip(y_vars, x_vars))
+    cache = {}
+    def Tpow(alpha):
+        # T^alpha a as an expression in (y, x); built recursively
+        if alpha in cache: return cache[alpha]
+        if sum(alpha) == 0: res = a
+        else:
+            j = next(i for i, c in enumerate(alpha) if c > 0); prev = list(alpha); prev[j] -= 1
+            f = Tpow(tuple(prev))
+            res = -sp.I*h*sp.diff(f, y_vars[j]) + (gradS_y[j] - gradS_x[j])*f
+        cache[alpha] = res; return res
+    total = 0
+    for k in range(0, 2*order + 1):
+        for alpha in itertools.product(range(k + 1), repeat=n):
+            if sum(alpha) != k: continue
+            dp = p
+            for j, c in enumerate(alpha):
+                if c: dp = sp.diff(dp, xi_vars[j], c)
+            dp = dp.subs(sub_xi)
+            fa = Tpow(alpha).subs(sub_yx, simultaneous=True)
+            total += dp*fa/sp.prod([sp.factorial(c) for c in alpha])
+    total = sp.expand(total)
+    total = sum(total.coeff(h, k)*h**k for k in range(order + 1))                       # keep only complete orders
+    total = total.subs(h, 1/lam)*sp.exp(sp.I*lam*S.subs(sub_yx, simultaneous=True))      # restore the phase e^{i lam S(x)}
+    return sp.lambdify(tuple(x_vars) + (lam,), total, 'numpy')
