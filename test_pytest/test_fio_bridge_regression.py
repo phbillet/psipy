@@ -174,3 +174,48 @@ def test_cusp_diagnostic_warns():
         warnings.simplefilter('always')
         r = fio.apply_asymptotic(a0, S0, {x: -0.0006}, initial_guesses=seeds)
     assert any('unreliable' in m for m in r.warnings_list)
+
+
+def test_apply_expansion_general_phase():
+    """FourierIntegralOperator.apply_expansion: slopes -(K+1) for a free-phase FIO (surface waves, exact multiplier reference, before
+    and after the focus), and agreement with the exact pseudodifferential identity for a complex phase and 2D."""
+    from fio_bridge import FourierIntegralOperator, psiop_on_wkb_expansion
+    from scipy.integrate import solve_ivp  # noqa: F401  (kept for parity with the notebook)
+    x, y, th = symbols('x y th', real=True)
+    S0, a0 = y + Rational(2, 5)*y**2/2, exp(-y**2/(2*Rational(1, 5)**2))
+    a0f, S0f, S0pf = lambdify(y, a0, 'numpy'), lambdify(y, S0, 'numpy'), lambdify(y, diff(S0, y), 'numpy')
+    def multiplier_ref(L, t, xs, half=60.0):
+        N = 1 << int(np.ceil(np.log2(2*half*4*L/np.pi))); g = np.linspace(-half, half, N, endpoint=False); k = 2*np.pi*np.fft.fftfreq(N, g[1]-g[0])
+        uh = np.fft.fft(a0f(g)*np.exp(1j*L*S0f(g)))*np.exp(-1j*k*g[0])*np.exp(-1j*t*L*np.sqrt(abs(k/L)))
+        return np.array([np.sum(np.exp(1j*k*xv)*uh)/N for xv in xs])
+    for tt, xs in ((3.0, np.array([1.4, 1.5, 1.6])), (16.0, np.array([7.9, 8.0, 8.1]))):      # centre of the ray map: X(0) = tt/2
+        # critical point: y with  y + tt*p'(S0'(y)) = x,  p = sqrt  ->  y + tt/(2 sqrt(1 + 0.4 y)) = x
+        Ls = [200, 400, 800]; errs = {K: [] for K in (1, 2)}
+        for L in Ls:
+            fio = FourierIntegralOperator(phase_expr=L*((x - y)*th - tt*sqrt(th)), amp_expr=Integer(1), vars_x=[x], vars_y=[y], vars_theta=[th],
+                                          lam=float(L), domain=[(-1.5, 1.5), (0.1, 3.5)])
+            ref = multiplier_ref(L, tt, xs); parts = []
+            for xv in xs:
+                from scipy.optimize import brentq
+                ys = brentq(lambda z: z + tt/(2*np.sqrt(1 + 0.4*z)) - xv, -0.8, 0.8)
+                parts.append(fio.apply_expansion(a0, S0, {x: float(xv)}, order=2, initial_guesses=[np.array([ys, float(S0pf(ys))])]).partial_sums)
+            parts = np.array(parts)
+            for K in (1, 2): errs[K].append(np.sqrt(np.mean(abs(parts[:, K] - ref)**2)/np.mean(abs(ref)**2)))
+        for K in (1, 2):
+            assert abs(np.polyfit(np.log(Ls), np.log(errs[K]), 1)[0] + (K + 1)) < 0.25, (tt, K, errs[K])
+    # pseudodifferential special case with a complex phase (complex Hessian)
+    xi = Symbol('xi', real=True); p1 = sqrt(1 + xi**2)*(1 + Rational(1, 5)*sin(x))
+    S_c, a_c = Rational(1, 2)*y + (Rational(1, 2) + I/2)*y**2 + y**3/12, 1 + y/4 + y**2/8; Lq = 80.0; xs_c = np.linspace(-1.5, 1.5, 4)
+    fio = FourierIntegralOperator(phase_expr=Lq*(x - y)*th, amp_expr=p1.subs(xi, th), vars_x=[x], vars_y=[y], vars_theta=[th], lam=Lq, domain=[(-4, 4), (-4, 4)])
+    ref = psiop_on_wkb_expansion(p1, [x], [xi], S_c, a_c, [y], lam, 2)(xs_c, Lq)
+    val = np.array([fio.apply_expansion(a_c, S_c, {x: float(v)}, order=2, initial_guesses=[np.array([v, complex(diff(S_c, y).subs(y, v))])]).value for v in xs_c])
+    assert np.max(abs(val - ref)) < 1e-12*np.max(abs(ref))
+    # two dimensions: four integration variables
+    x1, x2, k1, k2, y1, y2, t1, t2 = symbols('x1 x2 k1 k2 y1 y2 t1 t2', real=True)
+    p2 = sqrt(1 + k1**2 + k2**2/2)*(1 + x1*x2/5); S2 = Rational(8, 10)*y1 + y2/2 + Rational(15, 100)*y1*y2 + y1**2/10; a2 = exp(-(y1**2 + y2**2)/2)*(1 + y1/5)
+    p_ = (0.3, -0.2); L2 = 40.0
+    fio2 = FourierIntegralOperator(phase_expr=L2*((x1 - y1)*t1 + (x2 - y2)*t2), amp_expr=p2.subs({k1: t1, k2: t2}), vars_x=[x1, x2], vars_y=[y1, y2], vars_theta=[t1, t2], lam=L2, domain=[(-4, 4)]*4)
+    th0 = [float(diff(S2, v).subs({y1: p_[0], y2: p_[1]})) for v in (y1, y2)]
+    v2 = fio2.apply_expansion(a2, S2, {x1: p_[0], x2: p_[1]}, order=1, initial_guesses=[np.array([p_[0], p_[1], th0[0], th0[1]])]).value
+    r2 = psiop_on_wkb_expansion(p2, [x1, x2], [k1, k2], S2, a2, [y1, y2], lam, 1)(p_[0], p_[1], L2)
+    assert abs(v2 - r2) < 1e-12*abs(r2)

@@ -87,7 +87,7 @@ from imports import *
 sys.path.insert(0, os.path.dirname(__file__))
 from asymptotic import (
     Analyzer, AsymptoticEvaluator, SaddlePointEvaluator,
-    IntegralMethod, CriticalPoint, AsymptoticContribution,
+    IntegralMethod, CriticalPoint, AsymptoticContribution, SingularityType,
 )
 from psiop import PseudoDifferentialOperator
 
@@ -478,6 +478,180 @@ class FourierIntegralOperator:
 # ─────────────────────────────────────────────────────────────────────────────
 #  PsiOpFIOBridge  --  specialisation for PseudoDifferentialOperators
 # ─────────────────────────────────────────────────────────────────────────────
+
+    # ── all-orders expansion ─────────────────────────────────────────────────
+    def apply_expansion(
+        self,
+        u_amp_expr   : Expr,
+        u_phase_expr : Expr,
+        x_eval_dict  : Dict[Symbol, float],
+        order        : int = 2,
+        initial_guesses : Optional[List[np.ndarray]] = None,
+    ) -> EvalResult:
+        """Like :meth:`apply_asymptotic`, but keeps the stationary-phase series up to ``lambda**-order``.
+
+        At each non-degenerate critical point w_c = (y, theta) of  Psi = phi/lambda + u_phase  the integral is
+        I0 * sum_k c_k lambda^-k  with
+            c_k = sum_j (-1)^j i^k / j!  *  sum_{|a| = 2(k+j)} [B g^j]_a  W_{H^-1}(a),
+        B = amp * u_amp, g = Taylor remainder of Psi beyond its quadratic part, H = Hessian, W = Wick (Isserlis) moments.
+        This is Hörmander's L_k formula; it is valid for any phase, any dimension, real or complex Hessian.
+
+        Requirements: ``amp_expr`` must not depend on lambda; ``phase_expr`` must be lambda times a lambda-free phase.
+        Degenerate points (caustics) are not expanded: their standard contribution is kept and a warning is issued.
+        The returned result carries ``partial_sums[k]`` = value when only the terms up to lambda**-k are kept.
+        Cost: a one-off symbolic build of the Taylor machinery (cached per order), then ~0.1 s per point.
+        """
+        if order < 0: raise ValueError("order must be >= 0")
+        base = self.apply_asymptotic(u_amp_expr, u_phase_expr, x_eval_dict, initial_guesses=initial_guesses)
+        if not base.contributions: return base
+        # The symbolic Taylor machinery does not depend on lambda: phi/lambda is rounded (so that L*(1/L) is the same
+        # float for every L) and the engines are cached globally, shared between FIO objects built for different lambda.
+        w, xs = list(self.vars_int), list(self.vars_x)
+        Psi_sym = sympy_mod.nfloat(self.phase_expr/self.lam, 14) + u_phase_expr; B_sym = self.amp_expr*u_amp_expr
+        key = (order, str(Psi_sym), str(B_sym), tuple(map(str, w)), tuple(map(str, xs)))
+        if key not in _EXPANSION_ENGINES:
+            # Degrees actually needed (a term of weight lambda^-k, k <= K, with j factors of g, each of degree >= 3, has total degree
+            # 2(k+j)):  one factor of g has degree <= 2K+3-j <= 2K+2 and the amplitude degree <= 2K-j <= 2K.
+            _EXPANSION_ENGINES[key] = (_StructuredTaylor(Psi_sym, w, xs, 2*order + 2), _StructuredTaylor(B_sym, w, xs, 2*order))
+        eP, eB = _EXPANSION_ENGINES[key]
+        n = len(self.vars_int); xv = [x_eval_dict[s] for s in self.vars_x]
+        norm = (self.lam/(2.0*np.pi))**self.dim_theta
+        total, contribs, warns = 0j, [], list(base.warnings_list)
+        partial = np.zeros(order + 1, dtype=complex)        # value after keeping the terms k = 0..K
+        for c in base.contributions:
+            cp = c.point
+            if cp.singularity_type != SingularityType.MORSE:
+                total += norm*c.total_value; partial += norm*c.total_value; contribs.append(c)
+                msg = f"apply_expansion: non-Morse point {np.round(np.real(cp.position), 3)} ({cp.singularity_type.value}) kept at standard order"
+                warns.append(msg); warnings.warn(msg, RuntimeWarning); continue
+            wc = np.asarray(cp.position)
+            Pt, Bt = eP.coeffs(wc, xv), eB.coeffs(wc, xv)
+            ck, H = morse_expansion_coefficients(Pt, Bt, n, order)
+            eig = np.linalg.eigvalsh(H.real) if np.max(np.abs(H.imag)) < 1e-14 else np.linalg.eigvals(H)
+            geom = 1.0/np.prod(np.sqrt(-1j*np.asarray(eig, dtype=complex)))           # det(-iH)^(-1/2), principal roots
+            I0 = (2.0*np.pi/self.lam)**(n/2.0)*geom*np.exp(1j*self.lam*Pt[(0,)*n])
+            lead = I0*ck[0]; corr = I0*sum(ck[k]*self.lam**(-k) for k in range(1, order + 1))
+            total += norm*(lead + corr)
+            partial += norm*I0*np.cumsum([ck[k]*self.lam**(-k) for k in range(order + 1)])
+            contribs.append(AsymptoticContribution(leading_term=lead, correction_term=corr, total_value=lead + corr, point=cp,
+                                                   order_leading=n/2.0, method=IntegralMethod.STATIONARY_PHASE))
+        res = EvalResult(x_val=x_eval_dict, value=total, n_critical_points=len(contribs), contributions=contribs, warnings_list=warns)
+        res.partial_sums = partial                          # partial[k] = value keeping terms up to lambda^-k
+        return res
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# All-orders stationary-phase expansion for a general phase (Hörmander, Thm 7.7.5, in computable form)
+# ─────────────────────────────────────────────────────────────────────────────
+import itertools, math
+import sympy as sympy_mod
+_EXPANSION_ENGINES = {}      # (order, phase, amplitude, variables) -> symbolic Taylor engines, shared across lambda
+
+def _multi_indices(n, d):
+    """all multi-indices alpha in N^n with |alpha| = d"""
+    if n == 1: yield (d,); return
+    for a in range(d, -1, -1):
+        for rest in _multi_indices(n - 1, d - a): yield (a,) + rest
+
+class _TaylorEngine:
+    """Taylor coefficients (to total degree maxdeg) of a symbolic expression f(w; x) at a point w_c, for given x.
+    The partial derivatives are built once (memoised, parent -> child) and lambdified; evaluation at any (w_c, x) is cheap."""
+    def __init__(self, expr, w_syms, x_syms, maxdeg):
+        self.n, self.maxdeg = len(w_syms), maxdeg
+        zero = (0,)*self.n; exprs = {zero: expr}
+        for d in range(1, (maxdeg if self.n else 0) + 1):
+            for alpha in _multi_indices(self.n, d):
+                i = next(k for k, c in enumerate(alpha) if c > 0); parent = alpha[:i] + (alpha[i]-1,) + alpha[i+1:]
+                pe = exprs[parent]; exprs[alpha] = 0 if pe == 0 else sympy_mod.diff(pe, w_syms[i])
+        self.alphas = [a for a, e in exprs.items() if e != 0]
+        self.fact = {a: float(np.prod([math.factorial(c) for c in a])) for a in self.alphas}
+        self._f = sympy_mod.lambdify(tuple(w_syms) + tuple(x_syms), [exprs[a] for a in self.alphas], 'numpy')
+    def coeffs(self, w_c, x_vals):
+        vals = self._f(*w_c, *x_vals)
+        return {a: complex(v)/self.fact[a] for a, v in zip(self.alphas, vals)}
+
+def _pmul(p, q, maxdeg):
+    out = {}
+    for a, ca in p.items():
+        da = sum(a)
+        for b, cb in q.items():
+            if da + sum(b) > maxdeg: continue
+            k = tuple(x + y for x, y in zip(a, b)); out[k] = out.get(k, 0) + ca*cb
+    return out
+
+def _wick(G):
+    """Isserlis moments  E[z^alpha]  for z ~ N(0, G)  (G complex symmetric allowed), memoised."""
+    cache = {}
+    def W(alpha):
+        if sum(alpha) % 2: return 0.0
+        if sum(alpha) == 0: return 1.0
+        if alpha in cache: return cache[alpha]
+        i = next(k for k, c in enumerate(alpha) if c > 0); beta = alpha[:i] + (alpha[i]-1,) + alpha[i+1:]
+        s = 0
+        for j, bj in enumerate(beta):
+            if bj: s += G[i, j]*bj*W(beta[:j] + (bj-1,) + beta[j+1:])
+        cache[alpha] = s; return s
+    return W
+
+def morse_expansion_coefficients(Psi_taylor, B_taylor, n, K):
+    """c_0..c_K of  I = I0 * sum_k c_k lambda^-k  at a non-degenerate critical point.
+    Psi_taylor, B_taylor: {alpha: coefficient} with Psi = Psi_c + 1/2 z^T H z + g, g = terms of degree >= 3."""
+    H = np.zeros((n, n), dtype=complex)
+    for a, c in Psi_taylor.items():
+        if sum(a) == 2:
+            idx = [k for k, m in enumerate(a) for _ in range(m)]; i, j = idx
+            if i == j: H[i, i] = 2*c
+            else: H[i, j] = H[j, i] = c
+    G = np.linalg.inv(H); W = _wick(G)
+    g = {a: c for a, c in Psi_taylor.items() if sum(a) >= 3}
+    B = {a: c for a, c in B_taylor.items() if sum(a) <= 2*K}
+    c = np.zeros(K + 1, dtype=complex); gj = {(0,)*n: 1.0}
+    for j in range(0, 2*K + 1):
+        Pj = _pmul(B, gj, 2*(K + j))
+        for k in range(0, K + 1):
+            T = 2*(k + j)
+            s = sum(coef*W(a) for a, coef in Pj.items() if sum(a) == T)
+            c[k] += ((-1)**j)*(1j**k)/math.factorial(j)*s
+        if j < 2*K: gj = _pmul(gj, g, 2*(K + j + 1))
+    return c, H
+
+
+class _StructuredTaylor:
+    """Taylor coefficients of expr(w; x) at w_c, exploiting additive / multiplicative structure.
+    A sum (product) is split into groups of terms (factors) that involve the same subset of integration variables;
+    each group is expanded in *its own* variables only (far fewer derivatives than in all n variables) and the
+    truncated series are added (multiplied).  Exact, and typically orders of magnitude cheaper for p(x,theta)*a(y) or
+    phi(x,y,theta)+S(y)."""
+    def __init__(self, expr, w_syms, x_syms, maxdeg, _depth=0):
+        self.w, self.maxdeg, self.n = list(w_syms), maxdeg, len(w_syms)
+        self.kind, self.parts = 'leaf', []
+        fs = lambda e: frozenset(s for s in e.free_symbols if s in set(self.w))
+        if _depth < 6 and isinstance(expr, (sympy_mod.Add, sympy_mod.Mul)):
+            groups = {}
+            for term in expr.args: groups.setdefault(fs(term), []).append(term)
+            if len(groups) > 1:
+                self.kind = 'add' if isinstance(expr, sympy_mod.Add) else 'mul'
+                for key, terms in groups.items():
+                    sub = (sympy_mod.Add if self.kind == 'add' else sympy_mod.Mul)(*terms)
+                    pos = [i for i, s in enumerate(self.w) if s in key]
+                    self.parts.append((pos, _StructuredTaylor(sub, [self.w[i] for i in pos], x_syms, maxdeg, _depth + 1)))
+                return
+        self.engine = _TaylorEngine(expr, self.w, x_syms, maxdeg)
+    def coeffs(self, w_c, x_vals):
+        if self.kind == 'leaf': return self.engine.coeffs(w_c, x_vals)
+        zero = (0,)*self.n; out = None
+        for pos, part in self.parts:
+            loc = part.coeffs([w_c[i] for i in pos], x_vals); emb = {}
+            for a, c in loc.items():
+                g = [0]*self.n
+                for p_, m in zip(pos, a): g[p_] = m
+                emb[tuple(g)] = c
+            if out is None: out = emb
+            elif self.kind == 'add':
+                for a, c in emb.items(): out[a] = out.get(a, 0) + c
+            else: out = _pmul(out, emb, self.maxdeg)
+        return out
+
 
 class PsiOpFIOBridge(FourierIntegralOperator):
     """

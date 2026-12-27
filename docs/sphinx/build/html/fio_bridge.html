@@ -96,7 +96,10 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#fio_bridge.FourierIntegralOperator"><code class="docutils literal notranslate"><span class="pre">FourierIntegralOperator</span></code></a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#fio_bridge.FourierIntegralOperator.apply_asymptotic"><code class="docutils literal notranslate"><span class="pre">FourierIntegralOperator.apply_asymptotic()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#fio_bridge.FourierIntegralOperator.apply_expansion"><code class="docutils literal notranslate"><span class="pre">FourierIntegralOperator.apply_expansion()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#fio_bridge.FourierIntegralOperator.is_non_degenerate"><code class="docutils literal notranslate"><span class="pre">FourierIntegralOperator.is_non_degenerate()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#fio_bridge.FourierIntegralOperator.max_correction_ratio"><code class="docutils literal notranslate"><span class="pre">FourierIntegralOperator.max_correction_ratio</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#fio_bridge.FourierIntegralOperator.seeds_from_state"><code class="docutils literal notranslate"><span class="pre">FourierIntegralOperator.seeds_from_state()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#fio_bridge.PropagatorBridge"><code class="docutils literal notranslate"><span class="pre">PropagatorBridge</span></code></a><ul>
@@ -155,6 +158,8 @@
 <li class="toctree-l3"><a class="reference internal" href="#fio_bridge.WKBState.wkb_phase_gradient"><code class="docutils literal notranslate"><span class="pre">WKBState.wkb_phase_gradient()</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="#fio_bridge.morse_expansion_coefficients"><code class="docutils literal notranslate"><span class="pre">morse_expansion_coefficients()</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="#fio_bridge.psiop_on_wkb_expansion"><code class="docutils literal notranslate"><span class="pre">psiop_on_wkb_expansion()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="geometry.html">geometry</a></li>
@@ -602,7 +607,73 @@ respects the physical domain.</p>
 <dt class="sig sig-object py" id="fio_bridge.FourierIntegralOperator">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">fio_bridge.</span></span><span class="sig-name descname"><span class="pre">FourierIntegralOperator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">phase_expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Expr</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">amp_expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Expr</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vars_x</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">Symbol</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vars_y</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">Symbol</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vars_theta</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">Symbol</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lam</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">50.0</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">domain</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">Tuple</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tol_grad</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1e-06</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">verbose</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/fio_bridge.html#FourierIntegralOperator"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#fio_bridge.FourierIntegralOperator" title="Link to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
-<p>Generic Fourier Integral Operator with a free phase function.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="fio_bridge.FourierIntegralOperator.apply_asymptotic">
+<span class="sig-name descname"><span class="pre">apply_asymptotic</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">u_amp_expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Expr</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">u_phase_expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Expr</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">x_eval_dict</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Symbol</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">initial_guesses</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#fio_bridge.EvalResult" title="fio_bridge.EvalResult"><span class="pre">EvalResult</span></a></span></span><a class="reference internal" href="_modules/fio_bridge.html#FourierIntegralOperator.apply_asymptotic"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#fio_bridge.FourierIntegralOperator.apply_asymptotic" title="Link to this definition"></a></dt>
+<dd><p>Apply the FIO to a WKB state u(y) = u_amp(y) · exp(iλ u_phase(y))
+at the observation point encoded by x_eval_dict.</p>
+<dl class="simple">
+<dt>The total integration phase is:</dt><dd><p>Φ(y, θ) = φ(x, y, θ) / λ  +  u_phase(y)</p>
+</dd>
+</dl>
+<p>(dividing φ by λ so that the large-parameter rôle is played uniformly
+by λ via the WKB phase of u).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>u_amp_expr</strong> (<em>Expr</em>) – Amplitude a_u(y) of the input WKB state.</p></li>
+<li><p><strong>u_phase_expr</strong> (<em>Expr</em>) – Phase S_u(y) of the input WKB state.</p></li>
+<li><p><strong>x_eval_dict</strong> (<em>dict</em>) – Numerical values for the observation variables x, e.g. {x: 1.5}.</p></li>
+<li><p><strong>initial_guesses</strong> (<em>list</em><em>[</em><em>np.ndarray</em><em>] </em><em>| </em><em>None</em>) – Starting points for the critical-point search.
+If None, defaults to the origin.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#fio_bridge.EvalResult" title="fio_bridge.EvalResult">EvalResult</a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="fio_bridge.FourierIntegralOperator.apply_expansion">
+<span class="sig-name descname"><span class="pre">apply_expansion</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">u_amp_expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Expr</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">u_phase_expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Expr</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">x_eval_dict</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Symbol</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">order</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">2</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">initial_guesses</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#fio_bridge.EvalResult" title="fio_bridge.EvalResult"><span class="pre">EvalResult</span></a></span></span><a class="reference internal" href="_modules/fio_bridge.html#FourierIntegralOperator.apply_expansion"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#fio_bridge.FourierIntegralOperator.apply_expansion" title="Link to this definition"></a></dt>
+<dd><p>Like <a class="reference internal" href="#fio_bridge.FourierIntegralOperator.apply_asymptotic" title="fio_bridge.FourierIntegralOperator.apply_asymptotic"><code class="xref py py-meth docutils literal notranslate"><span class="pre">apply_asymptotic()</span></code></a>, but keeps the stationary-phase series up to <code class="docutils literal notranslate"><span class="pre">lambda**-order</span></code>.</p>
+<p>At each non-degenerate critical point w_c = (y, theta) of  Psi = phi/lambda + u_phase  the integral is
+I0 * sum_k c_k lambda^-k  with</p>
+<blockquote>
+<div><p>c_k = sum_j (-1)^j i^k / j!  *  sum_{<a href="#id28"><span class="problematic" id="id29">|a|</span></a> = 2(k+j)} [B g^j]_a  W_{H^-1}(a),</p>
+</div></blockquote>
+<p>B = amp * u_amp, g = Taylor remainder of Psi beyond its quadratic part, H = Hessian, W = Wick (Isserlis) moments.
+This is Hörmander’s L_k formula; it is valid for any phase, any dimension, real or complex Hessian.</p>
+<p>Requirements: <code class="docutils literal notranslate"><span class="pre">amp_expr</span></code> must not depend on lambda; <code class="docutils literal notranslate"><span class="pre">phase_expr</span></code> must be lambda times a lambda-free phase.
+Degenerate points (caustics) are not expanded: their standard contribution is kept and a warning is issued.
+The returned result carries <code class="docutils literal notranslate"><span class="pre">partial_sums[k]</span></code> = value when only the terms up to lambda**-k are kept.
+Cost: a one-off symbolic build of the Taylor machinery (cached per order), then ~0.1 s per point.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="fio_bridge.FourierIntegralOperator.is_non_degenerate">
+<span class="sig-name descname"><span class="pre">is_non_degenerate</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="reference internal" href="_modules/fio_bridge.html#FourierIntegralOperator.is_non_degenerate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#fio_bridge.FourierIntegralOperator.is_non_degenerate" title="Link to this definition"></a></dt>
+<dd><p>Check Hörmander’s non-degeneracy condition.</p>
+<p>A phase φ is non-degenerate when the mixed Hessian</p>
+<blockquote>
+<div><p>H_{θ,x} = [ ∂²φ / ∂θ_i ∂x_j ]_{i,j}</p>
+</div></blockquote>
+<p>has maximal rank (= min(dim_θ, dim_x)).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>True if the phase is non-degenerate.</p>
+</dd>
+<dt class="field-even">Return type<span class="colon">:</span></dt>
+<dd class="field-even"><p>bool</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="fio_bridge.FourierIntegralOperator.max_correction_ratio">
+<span class="sig-name descname"><span class="pre">max_correction_ratio</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0.3</span></span><a class="headerlink" href="#fio_bridge.FourierIntegralOperator.max_correction_ratio" title="Link to this definition"></a></dt>
+<dd><p>Generic Fourier Integral Operator with a free phase function.</p>
 <p>Evaluates integrals of the form</p>
 <blockquote>
 <div><p>F[u](x) = (2π)^{-n_θ} ∫∫ exp(iλ φ(x, y, θ)) · a(x, y, θ) · u(y) dy dθ</p>
@@ -632,50 +703,17 @@ Forwarded to Analyzer.</p></li>
 </ul>
 </dd>
 </dl>
-<dl class="py method">
-<dt class="sig sig-object py" id="fio_bridge.FourierIntegralOperator.apply_asymptotic">
-<span class="sig-name descname"><span class="pre">apply_asymptotic</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">u_amp_expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Expr</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">u_phase_expr</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Expr</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">x_eval_dict</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Dict</span><span class="p"><span class="pre">[</span></span><span class="pre">Symbol</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">initial_guesses</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#fio_bridge.EvalResult" title="fio_bridge.EvalResult"><span class="pre">EvalResult</span></a></span></span><a class="reference internal" href="_modules/fio_bridge.html#FourierIntegralOperator.apply_asymptotic"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#fio_bridge.FourierIntegralOperator.apply_asymptotic" title="Link to this definition"></a></dt>
-<dd><p>Apply the FIO to a WKB state u(y) = u_amp(y) · exp(iλ u_phase(y))
-at the observation point encoded by x_eval_dict.</p>
-<dl class="simple">
-<dt>The total integration phase is:</dt><dd><p>Φ(y, θ) = φ(x, y, θ) / λ  +  u_phase(y)</p>
-</dd>
-</dl>
-<p>(dividing φ by λ so that the large-parameter rôle is played uniformly
-by λ via the WKB phase of u).</p>
-<dl class="field-list simple">
-<dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><ul class="simple">
-<li><p><strong>u_amp_expr</strong> (<em>Expr</em>) – Amplitude a_u(y) of the input WKB state.</p></li>
-<li><p><strong>u_phase_expr</strong> (<em>Expr</em>) – Phase S_u(y) of the input WKB state.</p></li>
-<li><p><strong>x_eval_dict</strong> (<em>dict</em>) – Numerical values for the observation variables x, e.g. {x: 1.5}.</p></li>
-<li><p><strong>initial_guesses</strong> (<em>list</em><em>[</em><em>np.ndarray</em><em>] </em><em>| </em><em>None</em>) – Starting points for the critical-point search.
-If None, defaults to the origin.</p></li>
-</ul>
-</dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p><a class="reference internal" href="#fio_bridge.EvalResult" title="fio_bridge.EvalResult">EvalResult</a></p>
-</dd>
-</dl>
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="fio_bridge.FourierIntegralOperator.is_non_degenerate">
-<span class="sig-name descname"><span class="pre">is_non_degenerate</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">bool</span></span></span><a class="reference internal" href="_modules/fio_bridge.html#FourierIntegralOperator.is_non_degenerate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#fio_bridge.FourierIntegralOperator.is_non_degenerate" title="Link to this definition"></a></dt>
-<dd><p>Check Hörmander’s non-degeneracy condition.</p>
-<p>A phase φ is non-degenerate when the mixed Hessian</p>
-<blockquote>
-<div><p>H_{θ,x} = [ ∂²φ / ∂θ_i ∂x_j ]_{i,j}</p>
-</div></blockquote>
-<p>has maximal rank (= min(dim_θ, dim_x)).</p>
-<dl class="field-list simple">
-<dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>True if the phase is non-degenerate.</p>
-</dd>
-<dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p>bool</p>
-</dd>
-</dl>
+<dt class="sig sig-object py" id="fio_bridge.FourierIntegralOperator.seeds_from_state">
+<span class="sig-name descname"><span class="pre">seeds_from_state</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">u_phase_expr</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">y_ranges</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">41</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">ndarray</span><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="_modules/fio_bridge.html#FourierIntegralOperator.seeds_from_state"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#fio_bridge.FourierIntegralOperator.seeds_from_state" title="Link to this definition"></a></dt>
+<dd><p>Starting points for the critical-point search that need no ray tracing.</p>
+<p>A critical point of  phi(x,y,theta)/lam + S_u(y)  satisfies  d_y(…) = 0.  For a phase of the form
+(x-y).theta - H(x,theta) this reads  theta = grad S_u(y), a manifold parametrised by y alone.  Sampling it
+densely over <code class="docutils literal notranslate"><span class="pre">y_ranges</span></code> gives (y, grad S_u(y)) seeds that cover every real critical point whose y lies in
+the box, instead of a handful of hand-picked guesses (too few seeds silently miss critical points).
+Requires dim(theta) == dim(y).</p>
 </dd></dl>
 
 </dd></dl>
@@ -934,8 +972,8 @@ sharp spectral cutoff in Fourier space.</p>
 <dl class="simple">
 <dt>The decomposition is:</dt><dd><p>u = u_low + u_high</p>
 </dd>
-<dt>where</dt><dd><p>u_low  = IFFT[ û(k) · 1_{<a href="#id28"><span class="problematic" id="id29">|k|</span></a> ≤ k_cut} ]
-u_high = IFFT[ û(k) · 1_{<a href="#id30"><span class="problematic" id="id31">|k|</span></a> &gt;  k_cut} ]</p>
+<dt>where</dt><dd><p>u_low  = IFFT[ û(k) · 1_{<a href="#id30"><span class="problematic" id="id31">|k|</span></a> ≤ k_cut} ]
+u_high = IFFT[ û(k) · 1_{<a href="#id32"><span class="problematic" id="id33">|k|</span></a> &gt;  k_cut} ]</p>
 </dd>
 </dl>
 <p>This is the natural split point between the two solvers:
@@ -945,7 +983,7 @@ u_high = IFFT[ û(k) · 1_{<a href="#id30"><span class="problematic" id="id31">|
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>x_grid</strong> (<em>np.ndarray</em>) – Uniform spatial grid.</p></li>
-<li><p><strong>k_cut</strong> (<em>float</em>) – Cutoff wavenumber (in rad/unit).  Modes with <a href="#id32"><span class="problematic" id="id33">|k|</span></a> &gt; k_cut are
+<li><p><strong>k_cut</strong> (<em>float</em>) – Cutoff wavenumber (in rad/unit).  Modes with <a href="#id34"><span class="problematic" id="id35">|k|</span></a> &gt; k_cut are
 assigned to the high-frequency part.
 If None, defaults to half the Nyquist frequency.</p></li>
 </ul>
@@ -1038,7 +1076,7 @@ and the split should isolate that regime cleanly.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="fio_bridge.ValidationReport.abs_error">
 <span class="sig-name descname"><span class="pre">abs_error</span></span><a class="headerlink" href="#fio_bridge.ValidationReport.abs_error" title="Link to this definition"></a></dt>
-<dd><p>Point-wise absolute error <a href="#id34"><span class="problematic" id="id35">|u_solver − u_bridge|</span></a>.</p>
+<dd><p>Point-wise absolute error <a href="#id36"><span class="problematic" id="id37">|u_solver − u_bridge|</span></a>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>np.ndarray</p>
@@ -1102,7 +1140,7 @@ and the split should isolate that regime cleanly.</p>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="fio_bridge.ValidationReport.error_spectrum">
 <span class="sig-name descname"><span class="pre">error_spectrum</span></span><a class="headerlink" href="#fio_bridge.ValidationReport.error_spectrum" title="Link to this definition"></a></dt>
-<dd><p><a href="#id36"><span class="problematic" id="id37">|FFT(u_solver − u_bridge)|</span></a> — diagnoses which wavenumbers disagree.</p>
+<dd><p><a href="#id38"><span class="problematic" id="id39">|FFT(u_solver − u_bridge)|</span></a> — diagnoses which wavenumbers disagree.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>np.ndarray</p>
@@ -1229,7 +1267,7 @@ both stationary and time-dependent solvers.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="fio_bridge.WKBState.dominant_wavenumber">
 <span class="sig-name descname"><span class="pre">dominant_wavenumber</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x_grid</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ndarray</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="reference internal" href="_modules/fio_bridge.html#WKBState.dominant_wavenumber"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#fio_bridge.WKBState.dominant_wavenumber" title="Link to this definition"></a></dt>
-<dd><p>Return the median of <a href="#id38"><span class="problematic" id="id39">|k(x)|</span></a> over the grid — a single representative
+<dd><p>Return the median of <a href="#id40"><span class="problematic" id="id41">|k(x)|</span></a> over the grid — a single representative
 wavenumber for use as <code class="docutils literal notranslate"><span class="pre">k_cut</span></code> in SpectralSplitter.</p>
 </dd></dl>
 
@@ -1252,6 +1290,29 @@ wavenumber for use as <code class="docutils literal notranslate"><span class="pr
 useful for choosing the SpectralSplitter cut-off.</p>
 </dd></dl>
 
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="fio_bridge.morse_expansion_coefficients">
+<span class="sig-prename descclassname"><span class="pre">fio_bridge.</span></span><span class="sig-name descname"><span class="pre">morse_expansion_coefficients</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">Psi_taylor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">B_taylor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">K</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/fio_bridge.html#morse_expansion_coefficients"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#fio_bridge.morse_expansion_coefficients" title="Link to this definition"></a></dt>
+<dd><p>c_0..c_K of  I = I0 * sum_k c_k lambda^-k  at a non-degenerate critical point.
+Psi_taylor, B_taylor: {alpha: coefficient} with Psi = Psi_c + 1/2 z^T H z + g, g = terms of degree &gt;= 3.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="fio_bridge.psiop_on_wkb_expansion">
+<span class="sig-prename descclassname"><span class="pre">fio_bridge.</span></span><span class="sig-name descname"><span class="pre">psiop_on_wkb_expansion</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">symbol</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">x_vars</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">xi_vars</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">S</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">a</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">y_vars</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lam</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">order</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">quantization</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'kohn-nirenberg'</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="_modules/fio_bridge.html#psiop_on_wkb_expansion"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#fio_bridge.psiop_on_wkb_expansion" title="Link to this definition"></a></dt>
+<dd><p>All-orders expansion of  Op_h(p)(a e^{i lam S})(x),  h = 1/lam: e^{i lam S(x)} times a polynomial in h.</p>
+<p>Left (Kohn-Nirenberg) quantization:  Op_h(p) u(x) = (lam/2pi)^n iint e^{i lam (x-y).xi} p(x,xi) u(y) dy dxi.
+Expanding p around xi = grad S(x):</p>
+<blockquote>
+<div><p>value = sum_alpha (1/alpha!) d_xi^alpha p(x, grad S(x)) * [ T^alpha a ](y=x),
+T_j = h*(-i d/dy_j) + (d_j S(y) - d_j S(x))        (the T_j commute),</p>
+</div></blockquote>
+<p>and each T^alpha a is O(h^ceil(<a href="#id42"><span class="problematic" id="id43">|alpha|</span></a>/2)), so <a href="#id44"><span class="problematic" id="id45">|alpha|</span></a> &lt;= 2*order gives every term up to h^order.
+Exact (a finite sum) for symbols polynomial in xi; an asymptotic series otherwise; valid for complex S.
+Weyl symbols are first converted:  p_KN = exp(-(i h/2) d_x.d_xi) p_W  (truncated at h^order).</p>
+<p>Returns a numpy-callable f(x_1..x_n, lam).</p>
 </dd></dl>
 
 </section>
