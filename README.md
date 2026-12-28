@@ -14,7 +14,6 @@ The library provides a comprehensive toolkit for researchers in mathematical phy
 - Asymptotic evaluation of oscillatory integrals (stationary phase, Laplace, saddle point).
 - Rigorous caustic detection and Arnold classification via the stability matrix.
 - Multidimensional WKB approximations with uniform caustic corrections.
-- Full semiclassical (Van Vleck–Pauli–Morette) wavefunction assembly from classical ray fans.
 - Hamiltonian and Lagrangian mechanics (Legendre transforms, symbolic PDE generation).
 - Symplectic geometry toolkit for Hamiltonian mechanics: integrators, Poisson brackets, and stability analysis for arbitrary degrees of freedom (DOF).
 - A curated catalog of over 500 Hamiltonian systems for testing and research.
@@ -55,15 +54,6 @@ The library provides a comprehensive toolkit for researchers in mathematical phy
 - Co‑integration of the **stability matrix** $J$ for rigorous caustic detection.
 - Uniform caustic corrections using Airy (fold) and Pearcey (cusp) functions.
 - Automatic interpolation onto regular grids for 1D/2D solutions.
-
-### 🔹 Van Vleck–Pauli–Morette Semiclassical Propagator
-- Assemble the full semiclassical wavefunction $\psi(x,t) = \sum_k A_k \, e^{i S_k/\hbar - i\mu_k\pi/2}$ from a fan of classical rays.
-- Works for any Riemannian metric $g_{ij}(x)$ defined via a `Metric` object or derived directly from a Hamiltonian expression $H = \tfrac{1}{2}g^{ij}p_ip_j$.
-- Correct **pointwise Airy profile** at 1D fold caustics: $\psi(x) \propto \mathrm{Ai}(\xi(x))$ with $\xi = (\alpha/2\hbar)^{1/3}(x-x_c)$, giving physically correct fringe spacing $\propto\hbar^{1/3}$.
-- **2D caustic patching**: fold caustics treated with a transverse Airy profile; cusp (Pearcey) caustics handled via the `asymptotic` module with a quartic normal-form phase.
-- Correct **action integral on curved metrics**: $S = \int g_{ij}\dot{x}^i\dot{x}^j\,dt$ via metric-based momentum reconstruction when explicit canonical momenta are unavailable.
-- Automatic **Maslov index** tracking (sign changes of $\det J$) with the correct $e^{-i\mu\pi/2}$ phase per caustic crossing.
-- Rich diagnostics: multi-panel wavefunction figures, ray-fan plots coloured by action, and interference/phase detail panels.
 
 ### 🔹 Geometric and Dynamical Analysis
 - **Unified 1D/2D geometry engine** for Hamiltonian systems: compute geodesics, periodic orbits, Gutzwiller trace, semiclassical spectrum.
@@ -106,7 +96,6 @@ The library provides a comprehensive toolkit for researchers in mathematical phy
 | `hamiltonian_catalog` | Curated collection of over 500 symbolic Hamiltonians across many domains, with search, filtering, export, and metadata. |
 | `microlocal`        | Unified microlocal toolkit: characteristic varieties, bicharacteristic flow, wavefront sets, and WKB integration. |
 | `physics`           | Symbolic toolkit for Lagrangian–Hamiltonian conversion (Legendre transforms, Legendre–Fenchel with numeric fallback) and automatic PDE generation from Hamiltonian symbols. |
-| `propagator`        | Van Vleck–Pauli–Morette semiclassical propagator. Assembles the full semiclassical wavefunction from a classical ray fan on any 1D/2D Riemannian metric. Integrates rays symplectically, computes Jacobi determinants and Maslov indices, and applies pointwise Airy (fold) and Pearcey (cusp) caustic corrections onto a regular output grid. |
 | `psiop`             | Symbolic and numerical framework for pseudo‑differential operators. Defines operators, performs symbolic calculus, and applies them via FFT/Kohn‑Nirenberg. |
 | `riemannian`        | Riemannian geometry in 1D/2D: metric, geodesics, curvature, Laplace–Beltrami, exponential map, and visualisation. |
 | `solver`            | Spectral PDE solver with automatic term classification, support for ΨDOs, and ETD‑RK4, RK4 and leapfrog time stepping. Solves both time‑dependent and stationary equations. |

@@ -62,16 +62,6 @@ physics
     Hamiltonians into local (polynomial) and non‑local parts, and generates
     formal PDEs (Schrödinger, wave, stationary).
 
-propagator
-    Van Vleck–Pauli–Morette semiclassical propagator.  Assembles the full
-    semiclassical wavefunction
-
-        ψ(x, t) = Σ_k  exp(i S_k/ℏ − i μ_k π/2) / √|det J_k|
-
-    from a fan of classical rays traced on any 1D or 2D Riemannian metric
-    defined by a ``riemannian.Metric`` object (or derived from a Hamiltonian
-    expression H = ½ gⁱʲ pᵢ pⱼ via ``Metric.from_hamiltonian``).
-
 psiop
     Comprehensive symbolic‑numerical environment for pseudodifferential
     operators.  Constructs symbols, computes asymptotic expansions,
@@ -128,7 +118,6 @@ from .microlocal import *
 from .asymptotic import *
 from .fio_bridge import *
 from .wkb import *
-from .propagator import *
 
 # Version du package
 __version__ = version("psipy")
@@ -176,12 +165,4 @@ __allZZZZZZZ__ = [
     'bichar_flow_2d',
     'compute_maslov_index',
 
-    # Propagator — Van Vleck–Pauli–Morette semiclassical wavefunction
-    'RayData',
-    'WKBResult',
-    'compute_wavefunction',
-    'van_vleck_sum',
-    'plot_wavefunction',
-    'plot_ray_fan',
-    'plot_interference_detail',
 ]
