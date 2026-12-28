@@ -5053,3 +5053,82 @@ def test_aaa_joint_matches_direct(bc, backend):
         got = op.apply_peetre(u, g, k, boundary_condition=bc, joint_backend=backend)
     ref = op.apply(u, g, k, boundary_condition=bc, backend='direct')
     assert np.linalg.norm(got-ref) <= 1e-5*np.linalg.norm(ref)
+
+
+"""Regression tests for the Weyl sign, formal adjoint, default window and AAA fixes."""
+import warnings
+import numpy as np
+import pytest
+from sympy import symbols, simplify, I
+from psiop import PseudoDifferentialOperator as Op
+
+x, xi, y, eta = symbols('x xi y eta', real=True)
+
+
+def _grid(n=64, L=3.0):
+    g = np.linspace(-L, L, n, endpoint=False)
+    return g, 2*np.pi*np.fft.fftfreq(n, g[1]-g[0])
+
+
+def test_weyl_composition_sign():
+    X, K = Op(x, [x]), Op(xi, [x])
+    assert simplify(X.compose_asymptotic(K, order=1, mode='weyl') - (x*xi + I/2)) == 0
+    assert simplify(K.compose_asymptotic(X, order=1, mode='weyl') - (x*xi - I/2)) == 0
+
+
+@pytest.mark.parametrize("mode", ["weyl", None])
+def test_commutator_x_xi(mode):
+    kw = {'mode': 'weyl'} if mode else {}
+    assert simplify(Op(x, [x]).commutator_symbolic(Op(xi, [x]), order=1, **kw) - I) == 0
+
+
+def test_kn_adjoint():
+    op = Op(x*xi, [x])
+    assert simplify(op.formal_adjoint() - (x*xi - I)) == 0
+    assert op.is_self_adjoint() is False
+    assert Op(x*xi - I/2, [x]).is_self_adjoint() is True
+    assert Op(xi**2, [x]).is_self_adjoint() is True
+
+
+def test_weyl_adjoint():
+    assert Op(x*xi, [x], quantization='weyl').is_self_adjoint() is True
+
+
+def test_kn_adjoint_2d():
+    adj = Op(x*xi + y*eta, [x, y]).formal_adjoint()
+    assert simplify(adj - (x*xi + y*eta - 2*I)) == 0
+
+
+@pytest.mark.parametrize("backend", ["direct", "peetre"])
+def test_identity_not_damped_by_default(backend):
+    g, k = _grid(512, 8.0)
+    u = np.exp(-g**2)*np.exp(1j*k[int(0.75*256)]*g)
+    v = Op(1 + 0*xi, [x]).apply(u, g, k, backend=backend)
+    assert np.linalg.norm(v-u) <= 1e-10*np.linalg.norm(u)
+
+
+@pytest.mark.parametrize("bc", ["periodic", "nonperiodic"])
+@pytest.mark.parametrize("backend", ["aaa", "auto"])
+def test_aaa_joint_matches_direct(bc, backend):
+    g, k = _grid()
+    u = np.exp(-g**2)
+    op = Op(1/(x**2 + xi**2 + 50), [x])
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message="(?s).*Falling back")
+        got = op.apply_peetre(u, g, k, boundary_condition=bc, joint_backend=backend)
+    ref = op.apply(u, g, k, boundary_condition=bc, backend='direct')
+    assert np.linalg.norm(got-ref) <= 1e-5*np.linalg.norm(ref)
+
+
+def test_apply_x_dependent_symbol_on_off_centre_grid():
+    """For symbols depending on x, apply() was only correct on a grid centred on 0 (transform origin vs absolute x in the kernel)."""
+    from sympy import exp, Rational, sin
+    from psiop import PseudoDifferentialOperator as _Op
+    x, xi = symbols('x xi', real=True)
+    L, N = 50, 4096
+    for a, b in ((-10, 10), (-8, 12), (-4, 16)):
+        g = np.linspace(a, b, N, endpoint=False); k = 2*np.pi*np.fft.fftfreq(N, g[1] - g[0])
+        u0f = lambda t: np.exp(-(t - 1)**2/0.5)*np.exp(1j*L*1.5*t); u0 = u0f(g); idx = np.where(abs(u0) > 0.05)[0][::40]
+        for sym, exact in ((exp(I*2*x), lambda t: np.exp(2j*t)*u0f(t)), (exp(I*Rational(8, 10)*sin(x)*xi), lambda t: u0f(t + 0.8*np.sin(t)))):
+            v = _Op(sym, [x]).apply(u0, g, k, backend='direct')
+            ref = exact(g[idx]); assert np.sqrt(np.mean(abs(v[idx] - ref)**2)/np.mean(abs(ref)**2)) < 1e-10

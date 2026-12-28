@@ -409,6 +409,9 @@ def kohn_nirenberg_fft(
         k = 2 * np.pi * np.fft.fftshift(np.fft.fftfreq(Nx, d=dx))
         dk = k[1] - k[0]
         f_hat = np.fft.fftshift(fft_func(np.fft.fftshift(u_vals)) * dx)
+        # fftshift(u) puts the grid-centre sample at index 0, so the transform is taken about x_c = x_grid[Nx//2]; the kernel
+        # below uses the absolute coordinate x.  Restore the origin (the factor is 1 only for a grid centred on 0).
+        f_hat = f_hat * np.exp(-1j * k * x_grid[Nx // 2])
 
         if dealiasing_mask is not None:
             f_hat = f_hat * np.fft.fftshift(dealiasing_mask)
@@ -535,6 +538,8 @@ def kohn_nirenberg_fft(
         Nkx, Nky = len(kx_s), len(ky_s)
 
         f_hat = np.fft.fftshift(fft_func(np.fft.fftshift(u_vals)) * dx * dy)
+        # same origin correction as in 1D: the transform is about (x_c, y_c) = the grid-centre sample
+        f_hat = f_hat * np.exp(-1j * (kx_s[:, None] * x_grid[Nx // 2] + ky_s[None, :] * y_grid[Ny // 2]))
         if dealiasing_mask is not None:
             f_hat = f_hat * np.fft.fftshift(dealiasing_mask)
         exp_y = np.exp(1j * np.outer(y_grid, ky_s))
