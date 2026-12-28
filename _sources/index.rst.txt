@@ -51,16 +51,6 @@ physics
     Hamiltonians into local (polynomial) and non‑local parts, and generates
     formal PDEs (Schrödinger, wave, stationary).
 
-propagator
-    Van Vleck–Pauli–Morette semiclassical propagator.  Assembles the full
-    semiclassical wavefunction
-
-        ψ(x, t) = Σ_k  exp(i S_k/ℏ − i μ_k π/2) / √|det J_k|
-
-    from a fan of classical rays traced on any 1D or 2D Riemannian metric
-    defined by a ``riemannian.Metric`` object (or derived from a Hamiltonian
-    expression H = ½ gⁱʲ pᵢ pⱼ via ``Metric.from_hamiltonian``).
-
 psiop
     Comprehensive symbolic‑numerical environment for pseudodifferential
     operators.  Constructs symbols, computes asymptotic expansions,
@@ -115,7 +105,6 @@ module docstrings.
    microlocal
    misc
    physics
-   propagator
    psiop
    riemannian
    solver
