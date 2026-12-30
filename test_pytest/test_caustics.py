@@ -45,7 +45,10 @@ import math
 import pytest
 from sympy import symbols, sqrt
 
-from caustics import detect_catastrophes, classify_arnold_2d
+import numpy as np
+
+from caustics import (detect_catastrophes, classify_arnold_2d,
+                      RayCausticDetector, AdaptiveCriticalPointSolver)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -347,3 +350,52 @@ class TestPlotCatastrophe:
         H = xi**2 + eta**2
         pts = detect_catastrophes(H, (xi, eta))
         self.plot_catastrophe(H, (xi, eta), pts)
+
+# ---------------------------------------------------------------------------
+# Regression tests (each fails on the previous revision of caustics.py)
+# ---------------------------------------------------------------------------
+
+class TestRegressions:
+
+    @pytest.mark.parametrize("n", [20, 1000, 1001])
+    def test_ray_caustics_found(self, n):
+        """det J = cos t changes sign twice on [0, 6], however finely sampled."""
+        t = np.linspace(0, 6, n)
+        ray = {"t": t, "x": np.sin(t), "xi": np.cos(t), "J": np.cos(t)}
+        events = RayCausticDetector([ray], 1).detect()
+        assert [e.sign_change for e in events] == [-1, 1]
+        assert np.allclose([e.time for e in events],
+                           [np.pi/2, 3*np.pi/2], atol=2e-2)
+
+    def test_exact_zero_sample(self):
+        t = np.array([0.0, 1.0, 2.0])
+        ray = {"t": t, "x": t, "xi": t, "J": np.array([1.0, 0.0, -1.0])}
+        events = RayCausticDetector([ray], 1).detect()
+        assert len(events) == 1 and abs(events[0].time - 1.0) < 1e-12
+
+    def test_elliptic_umbilic_with_mixed_terms(self):
+        """Three distinct real root lines, hence D4−."""
+        H = xi**3 + 6*xi**2*eta + 9*xi*eta**2 + eta**3
+        res = classify_arnold_2d(H, xi, eta, {"xi": 0, "eta": 0})
+        assert res["type"] == "D4- (Elliptic umbilic)"
+
+    @pytest.mark.parametrize("H,label", [
+        (eta**2/2 + xi**2*eta, "A3"),
+        (eta**2/2 + xi**2*eta + xi**4, "A3"),
+        ((eta - xi**2)**2/2 + xi**5, "A4"),
+        ((eta + xi**2)**2/2 + xi**6, "A5"),
+    ])
+    def test_ak_with_transverse_coupling(self, H, label):
+        res = classify_arnold_2d(H, xi, eta, {"xi": 0, "eta": 0})
+        assert res["type"].startswith(label), res["type"]
+
+    def test_numeric_method_skips_symbolic_solver(self, monkeypatch):
+        def _fail(self):
+            raise AssertionError("symbolic solver called")
+        monkeypatch.setattr(AdaptiveCriticalPointSolver, "_symbolic_solve", _fail)
+        H = xi**4 - 2*xi**2 + eta**2
+        assert len(detect_catastrophes(H, (xi, eta), method="numeric")) == 3
+
+    def test_unknown_method_raises(self):
+        with pytest.raises(ValueError):
+            detect_catastrophes(xi**2, (xi,), method="bogus")

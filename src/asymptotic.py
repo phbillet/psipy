@@ -355,6 +355,17 @@ class Analyzer:
         else:
             self.method = method
 
+        # Laplace: everything downstream works with the real potential psi in
+        # exp(-lambda*psi).  Accept either psi itself or phi = i*psi (the AUTO case).
+        if self.method == IntegralMethod.LAPLACE and self.phase_expr.has(I):
+            psi = expand(-I * self.phase_expr)
+            if psi.has(I):
+                raise ValueError(
+                    "LAPLACE requires a real potential psi, or a purely imaginary "
+                    "phase phi = i*psi; use SADDLE_POINT for complex phases."
+                )
+            self.phase_expr = psi
+
         self._prepare_derivatives()
         self._create_numerical_functions()
 
@@ -395,6 +406,12 @@ class Analyzer:
         # Replace variables with real-stamped symbols for re / im
         real_vars = [Symbol(str(v), real=True) for v in self.variables]
         expr_real = phase_expr.subs(dict(zip(self.variables, real_vars)))
+
+        # Cheap exact test first; simplify() is only needed when it is undecided.
+        if expr_real.is_extended_real:
+            return IntegralMethod.STATIONARY_PHASE
+        if expr_real.is_imaginary:
+            return IntegralMethod.LAPLACE
 
         try:
             re_part = simplify(re(expr_real))
@@ -482,18 +499,25 @@ class Analyzer:
         self.d3_indices = []
         self.d3_sym = []
         import itertools
+        cache = {}
+
+        def partial(idx):
+            # Mixed partials commute: (0,1,1), (1,0,1) and (1,1,0) are the same.
+            key = tuple(sorted(idx))
+            if key not in cache:
+                cache[key] = diff(self.phase_expr, *[self.variables[i] for i in key])
+            return cache[key]
+
         for idx in itertools.product(range(self.dim), repeat=3):
             self.d3_indices.append(idx)
-            var_seq = [self.variables[i] for i in idx]
-            self.d3_sym.append(diff(self.phase_expr, *var_seq))
+            self.d3_sym.append(partial(idx))
             
         # D4 Tensor (Rank 4) - Required for 2nd order Morse correction
         self.d4_indices = []
         self.d4_sym = []
         for idx in itertools.product(range(self.dim), repeat=4):
             self.d4_indices.append(idx)
-            var_seq = [self.variables[i] for i in idx]
-            self.d4_sym.append(diff(self.phase_expr, *var_seq))
+            self.d4_sym.append(partial(idx))
 
     def _create_numerical_functions(self) -> None:
         """
@@ -516,8 +540,19 @@ class Analyzer:
         self.func_grad_amp = lambdify(vars_tuple, self.grad_amp_sym, 'numpy')
         self.func_hess_amp = lambdify(vars_tuple, self.hess_amp_sym, 'numpy')
         
-        self.func_d3 = lambdify(vars_tuple, self.d3_sym, 'numpy')
-        self.func_d4 = lambdify(vars_tuple, self.d4_sym, 'numpy')
+        def lambdify_unique(exprs):
+            # Generate code for the distinct entries only, then expand.
+            unique = list(dict.fromkeys(exprs))
+            where = [unique.index(e) for e in exprs]
+            f = lambdify(vars_tuple, unique, 'numpy', cse=True)
+
+            def full(*args):
+                values = f(*args)
+                return [values[k] for k in where]
+            return full
+
+        self.func_d3 = lambdify_unique(self.d3_sym)
+        self.func_d4 = lambdify_unique(self.d4_sym)
 
     def find_critical_points(
             self, initial_guesses: Optional[List[np.ndarray]] = None
@@ -550,6 +585,7 @@ class Analyzer:
             initial_guesses=initial_guesses,
             tolerance=self.tolerance,
             domain=self.domain,
+            jac=self.func_hess,      # Newton fast path; L-BFGS-B is the fallback
         )
 
     def analyze_point(
@@ -700,7 +736,13 @@ class Analyzer:
             if len(non_null_idxs) > 0:
                 # The eigenvalue IS the coefficient beta in phi ~ beta*v^2/2
                 # (since d²phi/dv² = beta for this form)
-                quadratic_transverse = cp.eigenvalues[non_null_idxs[0]]
+                t = non_null_idxs[0]
+                quadratic_transverse = cp.eigenvalues[t]
+                # Eliminating the transverse variable (stationary in v) shifts the
+                # quartic term by -3*(D3_uuv)**2 / beta.
+                v_t = cp.eigenvectors[:, t]
+                c_uuv = np.einsum('ijk,i,j,k->', cp.phase_d3, v_null, v_null, v_t)
+                gamma_coeff -= 3.0 * c_uuv**2 / quadratic_transverse / 6.0
         
         return {
             'cubic': alpha,               # alpha for phi = alpha * u^3/3
@@ -1212,11 +1254,13 @@ class LaplaceEvaluator:
             I₀(λ) = a(x_c) · exp(-λ φ(x_c)) · (2π/λ)^(n/2) · |det H|^(-1/2)
 
         Correction term (Order 1, relative order O(1/λ)):
-            I₁(λ) = I₀(λ) · (1/λ) · C
+            I₁(λ) = exp(-λ φ(x_c)) · (2π/λ)^(n/2) · |det H|^(-1/2) · C / λ
 
-        where the real correction factor C is:
-            C = (1/2) Tr(H⁻¹ ∇²a) − (1/2) ⟨∇a, (H⁻¹ ⊗ H⁻¹) D³φ⟩ − (1/8) (H⁻¹ ⊗ H⁻¹) : D⁴φ
-            + (5/24) (H⁻¹ ⊗ H⁻¹ ⊗ H⁻¹) : (D³φ ⊗ D³φ)
+            C = (1/2) Tr(H⁻¹ ∇²a) − (1/2) ∇aᵀ H⁻¹ V
+                + a · [ −(1/8) S₄ + (1/8) Vᵀ H⁻¹ V + (1/12) Θ ]
+
+        where V_k = Σ (H⁻¹)ᵢⱼ D³φᵢⱼₖ, S₄ = (H⁻¹ ⊗ H⁻¹) : D⁴φ and
+        Θ = Σ D³φᵢⱼₖ D³φₗₘₙ (H⁻¹)ᵢₗ (H⁻¹)ⱼₘ (H⁻¹)ₖₙ.
 
         Args:
             cp: CriticalPoint with a non-degenerate, positive definite Hessian.
@@ -1251,7 +1295,8 @@ class LaplaceEvaluator:
             )
 
         prefactor = (2.0 * np.pi * inv_lam) ** (n / 2.0) / np.sqrt(det_h_abs)
-        term0 = cp.amplitude_value * exponent * prefactor
+        base = exponent * prefactor          # leading term without the amplitude
+        term0 = cp.amplitude_value * base
 
         # --- Second-order corrections (O(1/λ)) ---
         # Retrieve or recompute the inverse Hessian.
@@ -1260,29 +1305,31 @@ class LaplaceEvaluator:
         # 1. Amplitude curvature: (1/2) Tr(H⁻¹ ∇²a)
         term_lap_a = 0.5 * np.einsum('ij,ij', h_inv, cp.hess_amp)
 
-        # 2. Amplitude-gradient / cubic-phase coupling:
-        #    −(1/2) Σᵢⱼₖ (∇a)ᵢ (H⁻¹)ⱼₖ (H⁻¹)ₖₗ D³φⱼₖₗ
-        #    Rewritten as −(1/2) ⟨∇a, [(H⁻¹ ⊗ H⁻¹) : D³φ]⟩
-        t_as3 = np.einsum('i,jkl,ij,kl', cp.grad_amp, cp.phase_d3, h_inv, h_inv)
+        # V_k = sum_ij (H^-1)_ij D3_ijk
+        V = np.einsum('ij,ijk->k', h_inv, cp.phase_d3)
 
-        # 3. Quartic phase anharmonicity:
-        #    −(1/8) Σᵢⱼₖₗ (H⁻¹)ᵢⱼ (H⁻¹)ₖₗ D⁴φᵢⱼₖₗ
-        t_s4 = np.einsum('ijkl,ij,kl', cp.phase_d4, h_inv, h_inv)
+        # 2. Amplitude-gradient / cubic-phase coupling: -(1/2) grad(a)^T H^-1 V
+        term_mix = -0.5 * (cp.grad_amp @ h_inv @ V)
 
-        # 4. Squared cubic anharmonicity (theta-graph Feynman diagram):
-        #    +(5/24) Σᵢⱼₖₗₘₙ (H⁻¹)ᵢₗ (H⁻¹)ⱼₘ (H⁻¹)ₖₙ D³φᵢⱼₖ D³φₗₘₙ
-        t_s3s3 = np.einsum('ijk,lmn,il,jm,kn', cp.phase_d3, cp.phase_d3, h_inv, h_inv, h_inv)
+        # 3. Quartic anharmonicity: (H^-1 (x) H^-1) : D4
+        t_s4 = np.einsum('ijkl,ij,kl->', cp.phase_d4, h_inv, h_inv)
 
-        # Combine correction terms (all real for real-valued a and φ).
-        correction_factor = term_lap_a - 0.5 * t_as3 - 0.125 * t_s4 + (5.0 / 24.0) * t_s3s3
-        correction_val = term0 * inv_lam * correction_factor
+        # 4. The two distinct cubic contractions (equal only in 1D, where 1/8 + 1/12 = 5/24)
+        dumbbell = V @ h_inv @ V
+        theta = np.einsum('ijk,lmn,il,jm,kn->', cp.phase_d3, cp.phase_d3, h_inv, h_inv, h_inv)
+
+        # Only the phase-anharmonicity terms carry a factor a(x_c); the amplitude
+        # derivative terms must not be multiplied by it again.
+        correction_factor = term_lap_a + term_mix + cp.amplitude_value * (
+            -t_s4 / 8.0 + dumbbell / 8.0 + theta / 12.0)
+        correction_val = base * inv_lam * correction_factor
 
         total_value = term0 + correction_val
 
         return AsymptoticContribution(
-            leading_term=complex(term0),
-            correction_term=complex(correction_val),
-            total_value=complex(total_value),
+            leading_term=np.asarray(term0, dtype=complex)[()],      # scalar or array,
+            correction_term=np.asarray(correction_val, dtype=complex)[()],  # like lam
+            total_value=np.asarray(total_value, dtype=complex)[()],
             point=cp,
             order_leading=n / 2.0,
             method=IntegralMethod.LAPLACE,
@@ -1565,8 +1612,9 @@ class AsymptoticEvaluator:
         ----------
         cp : CriticalPoint
             Critical/saddle point from Analyzer.analyze_point().
-        lam : float
-            Large asymptotic parameter λ > 0.
+        lam : float or ndarray
+            Large asymptotic parameter λ > 0.  Pass an array to evaluate many
+            values in one vectorised call; the returned terms have its shape.
 
         Returns
         -------
@@ -1825,7 +1873,7 @@ class AsymptoticVisualizer:
             if method == IntegralMethod.STATIONARY_PHASE:
                 display = 'real'
             elif method == IntegralMethod.LAPLACE:
-                display = 'imag'
+                display = 'real'           # phase_expr holds the real potential psi
             else:                          # SADDLE_POINT or unknown
                 display = 'both'
 
@@ -1918,7 +1966,10 @@ class AsymptoticVisualizer:
         method = self.analyzer.method
 
         # Full complex integrand  f = a · exp(iλφ)
-        f = amp_val * np.exp(1j * lam_value * phi_val)
+        if method == IntegralMethod.LAPLACE:
+            f = amp_val * np.exp(-lam_value * phi_val)
+        else:
+            f = amp_val * np.exp(1j * lam_value * phi_val)
         re_f  = np.real(f)
         abs_f = np.abs(f)
 
@@ -2019,20 +2070,14 @@ class AsymptoticVisualizer:
         evaluator = AsymptoticEvaluator()
         lams = np.logspace(np.log10(lambda_start), np.log10(lambda_end), num_points)
 
-        abs_leading    = []
-        abs_correction = []
-
-        for lam in lams:
-            with warnings.catch_warnings():
-                # Suppress the Picard-Lefschetz warning during the sweep;
-                # it has already been emitted when the saddle was found.
-                warnings.simplefilter('ignore', RuntimeWarning)
-                res = evaluator.evaluate(cp, lam)
-            abs_leading.append(np.abs(res.leading_term))
-            abs_correction.append(np.abs(res.correction_term))
-
-        abs_leading    = np.array(abs_leading)
-        abs_correction = np.array(abs_correction)
+        with warnings.catch_warnings():
+            # Suppress the Picard-Lefschetz warning during the sweep;
+            # it has already been emitted when the saddle was found.
+            warnings.simplefilter('ignore', RuntimeWarning)
+            res = evaluator.evaluate(cp, lams)
+        # broadcast_to: degenerate cases return a scalar zero
+        abs_leading    = np.abs(np.broadcast_to(res.leading_term, lams.shape))
+        abs_correction = np.abs(np.broadcast_to(res.correction_term, lams.shape))
 
         # Theoretical decay exponent (negative slope on log-log)
         dim = len(cp.position)
@@ -2237,19 +2282,22 @@ def plot_contribution_decomposition(
 
     # ------------------------------------------------------------------
     # 1. Evaluate all contributions over the λ grid
-    #    results[j][k] = AsymptoticContribution for point j at lambda_values[k]
+    #    results[j] = AsymptoticContribution of point j (array-valued terms)
     # ------------------------------------------------------------------
     results = []
     for cp in critical_points:
-        row = []
-        for lam in lambda_values:
-            try:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore", RuntimeWarning)
-                    row.append(evaluator.evaluate(cp, lam))
-            except Exception:
-                row.append(None)
-        results.append(row)
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                res = evaluator.evaluate(cp, lambda_values)
+        except Exception:
+            res = None
+        results.append(res)
+
+    def _values(res, name):
+        if res is None:
+            return np.full(lambda_values.shape, np.nan, dtype=complex)
+        return np.broadcast_to(getattr(res, name), lambda_values.shape)
 
     # ------------------------------------------------------------------
     # 2. Build figure layout
@@ -2284,18 +2332,15 @@ def plot_contribution_decomposition(
     # ------------------------------------------------------------------
     reference_plotted = False
     for j, (cp, row) in enumerate(zip(critical_points, results)):
-        lead_vals = np.array([
-            abs(r.leading_term) if r is not None else np.nan for r in row
-        ])
+        lead_vals = np.abs(_values(row, 'leading_term'))
         ax_lead.loglog(lambda_values, lead_vals,
                        color=colors[j], linewidth=2.0, marker="o",
                        markersize=3, label=_cp_label(j, cp))
 
         # Overlay one theoretical reference line (from the first valid result)
         if not reference_plotted:
-            valid_rows = [r for r in row if r is not None]
-            if valid_rows:
-                p = valid_rows[0].order_leading
+            if row is not None:
+                p = row.order_leading
                 ref = lead_vals[np.isfinite(lead_vals)]
                 if len(ref):
                     idx0 = np.where(np.isfinite(lead_vals))[0][0]
@@ -2318,13 +2363,9 @@ def plot_contribution_decomposition(
     if show_correction and ax_corr is not None:
         any_correction = False
         for j, (cp, row) in enumerate(zip(critical_points, results)):
-            corr_vals = np.array([
-                abs(r.correction_term) if r is not None else np.nan for r in row
-            ])
+            corr_vals = np.abs(_values(row, 'correction_term'))
             # Check whether correction is non-trivially zero
-            lead_vals = np.array([
-                abs(r.leading_term) if r is not None else np.nan for r in row
-            ])
+            lead_vals = np.abs(_values(row, 'leading_term'))
             finite_corr = corr_vals[np.isfinite(corr_vals)]
             finite_lead = lead_vals[np.isfinite(lead_vals)]
             threshold = (1e-14 * np.max(finite_lead)
@@ -2337,10 +2378,13 @@ def plot_contribution_decomposition(
                                label=_cp_label(j, cp))
                 any_correction = True
             else:
-                # Degenerate singularity — correction not computed
+                # Morse: computed and equal to zero.  Degenerate: not computed.
+                note = ("  [correction = 0]"
+                        if cp.singularity_type == SingularityType.MORSE
+                        else "  [correction N/A]")
                 ax_corr.plot([], [],
                              color=colors[j], linestyle="--",
-                             label=_cp_label(j, cp) + "  [correction N/A]")
+                             label=_cp_label(j, cp) + note)
 
         ax_corr.set_xlabel(r"$\lambda$", fontsize=12)
         ax_corr.set_ylabel(r"$|I_1^{(j)}(\lambda)|$", fontsize=12)
@@ -2350,7 +2394,7 @@ def plot_contribution_decomposition(
         ax_corr.grid(True, which="both", ls=":", alpha=0.5)
         if not any_correction:
             ax_corr.text(0.5, 0.5,
-                         "No correction terms available\n(degenerate singularities)",
+                         "No non-zero correction terms to plot",
                          transform=ax_corr.transAxes,
                          ha="center", va="center", fontsize=11,
                          bbox=dict(boxstyle="round", facecolor="lightyellow",
@@ -2364,10 +2408,9 @@ def plot_contribution_decomposition(
         incoherent = np.zeros(len(lambda_values), dtype=float)
 
         for j, row in enumerate(results):
-            for k, r in enumerate(row):
-                if r is not None:
-                    coherent[k]   += r.total_value
-                    incoherent[k] += abs(r.total_value)
+            if row is not None:
+                coherent   += _values(row, 'total_value')
+                incoherent += np.abs(_values(row, 'total_value'))
 
         ax_sum.loglog(lambda_values, np.abs(coherent),
                       "b-", linewidth=2.5, label=r"Coherent sum $|\sum_j I^{(j)}|$")
@@ -2455,7 +2498,7 @@ if __name__ == "__main__":
     amp_real = 1 + x**2
 
     analyzer_sp = Analyzer(phi_real, amp_real, [x, y])
-    pts_sp = analyzer_find_critical_points([np.array([0., 0.])])
+    pts_sp = analyzer_sp.find_critical_points([np.array([0., 0.])])
     print_report("Case 1 — φ real (AUTO → STATIONARY_PHASE)", pts_sp, analyzer_sp)
 
     # =========================================================================
@@ -2496,11 +2539,11 @@ if __name__ == "__main__":
 
     # Case 1: STATIONARY_PHASE
     if pts_sp:
-        cp_sp = analyzer_analyze_point(pts_sp[0])
+        cp_sp = analyzer_sp.analyze_point(pts_sp[0])
         viz_sp = AsymptoticVisualizer(analyzer_sp)
-        viz_plot_phase_landscape([cp_sp], bounds=bounds2d)
-        viz_plot_integrand(lam_value=50, bounds=bounds2d)
-        viz_plot_asymptotic_convergence(cp_sp)
+        viz_sp.plot_phase_landscape([cp_sp], bounds=bounds2d)
+        viz_sp.plot_integrand(lam_value=50, bounds=bounds2d)
+        viz_sp.plot_asymptotic_convergence(cp_sp)
 
     # Case 2: LAPLACE
     if pts_lap:

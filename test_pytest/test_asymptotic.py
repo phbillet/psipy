@@ -1524,3 +1524,95 @@ if __name__ == "__main__":
     print("  Section 7 — find_crit_points :  5 tests  (TestFindCriticalPoints)")
     print("  Section 8 — Visualizer       :  4 tests  (TestVisualizer)")
     print("  Total                        : 91 test functions")
+
+# ============================================================================
+# Section 9 — Regression tests
+# ============================================================================
+
+class TestRegressions:
+    """Each test below fails on the previous revision of asymptotic.py."""
+
+    @pytest.mark.parametrize("method", [IntegralMethod.AUTO, IntegralMethod.LAPLACE])
+    def test_reg01_imaginary_phase_is_laplace(self, method):
+        """phi = i*psi: find the minimum of psi and evaluate exp(-lambda*psi)."""
+        x = sp.Symbol('x')
+        an = Analyzer(sp.I*((x - 1)**2/2 + 1), 1, [x], method=method)
+        pts = an.find_critical_points([np.array([0.])])
+        assert len(pts) == 1 and abs(pts[0][0] - 1) < 1e-6
+        res = AsymptoticEvaluator().evaluate(an.analyze_point(pts[0]), 20)
+        exact = np.exp(-20) * np.sqrt(2*np.pi/20)
+        assert relative_error(res.total_value, exact) < 1e-9
+
+    def test_reg02_laplace_rejects_complex_phase(self):
+        x = sp.Symbol('x')
+        with pytest.raises(ValueError, match="real potential"):
+            _lap_analyzer((1 + sp.I)*x**2, 1, [x])
+
+    def test_reg03_laplace_non_unit_amplitude(self):
+        """a = 2+x²: the series terminates, so the result is exact."""
+        x = sp.Symbol('x')
+        cp = _lap_analyzer(x**2/2, 2 + x**2, [x]).analyze_point(np.array([0.]))
+        res = AsymptoticEvaluator().evaluate(cp, 50)
+        exact = np.sqrt(2*np.pi/50) * (2 + 1/50)
+        assert relative_error(res.total_value, exact) < 1e-12
+
+    def test_reg04_laplace_vanishing_amplitude(self):
+        """a(0) = 0: the correction is the first non-zero term, 4π/λ²."""
+        x, y = sp.symbols('x y')
+        cp = _lap_analyzer(x**2/2 + y**2/2, x**2 + y**2,
+                           [x, y]).analyze_point(np.zeros(2))
+        res = AsymptoticEvaluator().evaluate(cp, 500)
+        assert relative_error(res.total_value, 4*np.pi/500**2) < 1e-12
+
+    def test_reg05_laplace_2d_error_is_second_order(self):
+        """Coupled cubic terms: the error must fall like 1/λ²."""
+        x, y = sp.symbols('x y')
+        psi = x**2/2 + y**2/2 + x**2*y/2 + (x**4 + y**4)/4
+        amp = 2 + x + y**2
+        cp = _lap_analyzer(psi, amp, [x, y]).analyze_point(np.zeros(2))
+        f = sp.lambdify((x, y), psi, 'numpy')
+        g = sp.lambdify((x, y), amp, 'numpy')
+        t = np.linspace(-1.5, 1.5, 1501)
+        X, Y = np.meshgrid(t, t, indexing='ij')
+        errors = []
+        for lam in (50, 100, 200):
+            ref = np.trapezoid(np.trapezoid(g(X, Y)*np.exp(-lam*f(X, Y)), t, axis=0), t)
+            res = AsymptoticEvaluator().evaluate(cp, lam)
+            errors.append(relative_error(res.total_value, ref))
+        assert errors[1] < 0.35*errors[0] and errors[2] < 0.35*errors[1]
+
+    @pytest.mark.parametrize("quartic,gamma_expected", [(1, 2.0), (0, -2.0)])
+    def test_reg06_pearcey_with_transverse_coupling(self, quartic, gamma_expected):
+        """φ = y²/2 + x²y + q x⁴ = (y+x²)²/2 + (q − ½) x⁴ (exactly solvable)."""
+        x, y = sp.symbols('x y')
+        cp = _sp_analyzer(y**2/2 + x**2*y + quartic*x**4, 1,
+                          [x, y]).analyze_point(np.zeros(2))
+        assert cp.singularity_type == SingularityType.PEARCEY
+        g = cp.canonical_coefficients['quartic']
+        assert abs(g - gamma_expected) < 1e-9
+        lam = 80
+        c = quartic - 0.5                       # ∫ exp(iλ c x⁴) dx
+        exact = (np.sqrt(2*np.pi/lam)*np.exp(1j*np.pi/4)
+                 * 2*scipy_gamma(1.25)*(lam*abs(c))**-0.25
+                 * np.exp(1j*np.sign(c)*np.pi/8))
+        res = AsymptoticEvaluator().evaluate(cp, lam)
+        assert relative_error(res.leading_term, exact) < 1e-9
+
+    def test_reg07_cancelling_quartic_is_higher_order(self):
+        x, y = sp.symbols('x y')
+        cp = _sp_analyzer(y**2/2 + x**2*y + x**4/2, 1,
+                          [x, y]).analyze_point(np.zeros(2))
+        assert cp.singularity_type == SingularityType.HIGHER_ORDER
+
+    def test_reg08_demo_runs(self, monkeypatch):
+        """The __main__ example runs and finds a point in all three cases."""
+        import contextlib, io, runpy
+        import matplotlib.pyplot as plt
+        import asymptotic
+        monkeypatch.setattr(plt, 'show', lambda: None)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            runpy.run_path(asymptotic.__file__, run_name='__main__')
+        plt.close('all')
+        assert "No critical/saddle points found" not in out.getvalue()

@@ -160,7 +160,8 @@ def classify_arnold_2d(H: Expr,
             - 'type'                   : str
             - 'hessian'                : 2×2 list
             - 'third_order_tensor'     : dict of H_xxx, H_xxy, H_xyy, H_yyy
-            - 'directional_derivatives': dict of D3…D6  (rank-1 case)
+            - 'directional_derivatives': dict of D3…D6 of the reduced 1D
+                                         function (rank-1 case)
             - 'cubic_invariant_I'      : float           (rank-0 case)
     """
 
@@ -205,22 +206,41 @@ def classify_arnold_2d(H: Expr,
         null_dir = eigvecs[:, null_idx]
         vx, vy = float(null_dir[0]), float(null_dir[1])
 
-        # Directional derivative operator D
-        def _D(expr):
-            return vx * diff(expr, xi) + vy * diff(expr, eta)
+        # Taylor coefficients h[i, j] in (s along null direction, t transverse)
+        wx, wy = -vy, vx
+        def _D(expr, ax, ay):
+            return ax * diff(expr, xi) + ay * diff(expr, eta)
 
-        # Build D^k H symbolically up to order 6
-        DH  = _D(H)
-        D2H = _D(DH)
-        D3H = _D(D2H)
-        D4H = _D(D3H)
-        D5H = _D(D4H)
-        D6H = _D(D5H)
+        order_max = 6
+        h = np.zeros((order_max + 1, order_max + 1))
+        along_s = H
+        for p in range(order_max + 1):
+            expr = along_s
+            for q in range(order_max + 1 - p):
+                h[p, q] = float(N(expr.subs(subs))) / (factorial(p) * factorial(q))
+                expr = _D(expr, wx, wy)
+            along_s = _D(along_s, vx, vy)
 
-        D3 = float(N(D3H.subs(subs)))
-        D4 = float(N(D4H.subs(subs)))
-        D5 = float(N(D5H.subs(subs)))
-        D6 = float(N(D6H.subs(subs)))
+        # Eliminate the transverse variable: solve dH/dt = 0 for t(s) as a power
+        # series, then classify the reduced function g(s) = H(s, t(s)).
+        def _compose(coeffs):
+            """Series in s of sum_{p,q} coeffs[p, q] s**p t(s)**q."""
+            total = np.zeros(order_max + 1)
+            t_pow = np.eye(1, order_max + 1)[0]
+            for q in range(coeffs.shape[1]):
+                total += np.convolve(coeffs[:, q], t_pow)[:order_max + 1]
+                t_pow = np.convolve(t_pow, t_s)[:order_max + 1]
+            return total
+
+        dh_dt = h[:, 1:] * np.arange(1, order_max + 1)
+        lam_t = float(eigvals[1 - null_idx])
+        t_s = np.zeros(order_max + 1)
+        for _ in range(order_max):
+            t_s = t_s - _compose(dh_dt) / lam_t
+            t_s[:2] = 0.0          # t(s) = O(s**2) at a critical point
+
+        g = _compose(h)
+        D3, D4, D5, D6 = (float(g[k] * factorial(k)) for k in (3, 4, 5, 6))
 
         directional = {"D3": D3, "D4": D4, "D5": D5, "D6": D6,
                        "null_direction": null_dir.tolist()}
@@ -245,7 +265,7 @@ def classify_arnold_2d(H: Expr,
     # Δ < 0  → one real root             → D4+ (hyperbolic umbilic)
     # Δ = 0  → repeated root             → higher degeneracy (E6…)
     a, b, c, d = H_xxx, H_xxy, H_xyy, H_yyy
-    I = 18*a*b*c*d - 4*b**3*d + b**2*c**2 - 4*a*c**3 - 27*a**2*d**2
+    I = 3*b**2*c**2 + 6*a*b*c*d - 4*b**3*d - 4*a*c**3 - a**2*d**2
     if abs(I) < tol:
         return {**base, "type": "D4 degenerate (I≈0) — possible E6 or higher",
                 "cubic_invariant_I": float(I)}
@@ -466,7 +486,7 @@ class AdaptiveCriticalPointSolver:
         """Newton refinement from a seed point."""
         sol, info, ier, _ = fsolve(
             self._eval_grad, seed,
-            full_output=True, xtol=1e-12, ftol=1e-12
+            full_output=True, xtol=1e-12
         )
         if ier == 1:
             residual = np.max(np.abs(self._eval_grad(sol)))
@@ -607,7 +627,7 @@ def detect_catastrophes(H_expr: Expr,
     coords : tuple of Symbol, optional
         Additional parameter symbols (e.g. spatial coordinates x, y).
         When provided, catastrophes are tracked as families.
-    method : "symbolic" | "adaptive" | "auto"
+    method : "symbolic" | "adaptive" (alias "numeric") | "auto"
     bounds : dict {symbol: (lo, hi)}, optional
     coarse_n : int    — coarse grid resolution per axis
     max_order : int   — max derivative order for 1D classification
@@ -628,7 +648,11 @@ def detect_catastrophes(H_expr: Expr,
         H_expr, xi_vars, coords=coords,
         bounds=bounds, coarse_n=coarse_n, grad_tol=tol
     )
-    raw_points = solver.to_dict_list()
+    if method == "numeric":
+        method = "adaptive"
+    if method not in ("symbolic", "adaptive", "auto"):
+        raise ValueError(f"Unknown method: {method!r}")
+    raw_points = solver.to_dict_list(solver.solve(method))
 
     results = []
     for pt_dict in raw_points:
@@ -749,9 +773,8 @@ class RayCausticDetector:
     dimension : int
         1 or 2.
     det_threshold : float, default 0.05
-        A zero crossing of det(J) is registered when |det(J)| falls below
-        `det_threshold * |det(J(0))|`.  Increase this value if caustics
-        are missed; decrease it to avoid spurious detections.
+        Unused; kept so that existing calls remain valid.  Crossings are
+        detected from sign changes of det(J).
     H_expr : sympy.Expr, optional
         Symbolic Hamiltonian.  If provided, the Arnold type of each
         caustic is determined by `classify_arnold_1d` (1D) or
@@ -876,26 +899,24 @@ class RayCausticDetector:
     # ── Detection ────────────────────────────────────────────────
 
     def _find_sign_changes(self, arr: np.ndarray,
-                           t_arr: np.ndarray,
-                           threshold: float) -> List[Tuple[int, float]]:
+                           t_arr: np.ndarray) -> List[Tuple[int, float]]:
         """
-        Find indices where |arr| crosses below threshold
-        and changes sign, indicating det(J) = 0.
+        Find the sign changes of det(J), i.e. its transverse zeros.
 
-        Returns list of (index, interpolated_time).
+        Samples that are numerically zero are stepped over, so a crossing is
+        found even when a sample falls on, or very close to, the caustic.
+
+        Returns list of (index of last sample before the crossing, time).
         """
+        scale = abs(arr[0]) if abs(arr[0]) > 1e-12 else 1.0
+        nonzero = np.flatnonzero(np.abs(arr) > 1e-12 * scale)
         events = []
-        norm0 = abs(arr[0]) if abs(arr[0]) > 1e-12 else 1.0
-        scaled = arr / norm0
-
-        for i in range(len(scaled) - 1):
-            a, b = scaled[i], scaled[i + 1]
-            if abs(a) < threshold or abs(b) < threshold:
-                continue
-            if a * b < 0:  # sign change
-                # Linear interpolation for zero crossing time
-                t_cross = t_arr[i] + (t_arr[i+1] - t_arr[i]) * abs(a) / (abs(a) + abs(b))
-                events.append((i, t_cross))
+        for i, j in zip(nonzero[:-1], nonzero[1:]):
+            a, b = arr[i], arr[j]
+            if a * b < 0:
+                # Linear interpolation for the zero crossing time
+                t_cross = t_arr[i] + (t_arr[j] - t_arr[i]) * abs(a) / (abs(a) + abs(b))
+                events.append((int(i), t_cross))
         return events
 
     def detect(self) -> List[CausticEvent]:
@@ -917,7 +938,7 @@ class RayCausticDetector:
                     x_arr = np.asarray(ray['x'], dtype=float)
                     xi_arr = np.asarray(ray['xi'], dtype=float)
 
-                    crossings = self._find_sign_changes(det_J, t, self.det_threshold)
+                    crossings = self._find_sign_changes(det_J, t)
                     for idx, t_cross in crossings:
                         sign = int(np.sign(det_J[idx + 1] - det_J[idx]))
                         ev = CausticEvent(
@@ -941,7 +962,7 @@ class RayCausticDetector:
                     xi_arr = np.asarray(ray['xi'],  dtype=float)
                     eta_arr= np.asarray(ray['eta'], dtype=float)
 
-                    crossings = self._find_sign_changes(det_J, t, self.det_threshold)
+                    crossings = self._find_sign_changes(det_J, t)
                     for idx, t_cross in crossings:
                         sign = int(np.sign(det_J[idx + 1] - det_J[idx]))
                         ev = CausticEvent(
