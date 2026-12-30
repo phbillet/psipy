@@ -680,7 +680,8 @@ Complex Morse formula (naive; see SaddlePointEvaluator)</p></li>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>cp</strong> (<a class="reference internal" href="#asymptotic.CriticalPoint" title="asymptotic.CriticalPoint"><em>CriticalPoint</em></a>) – Critical/saddle point from Analyzer.analyze_point().</p></li>
-<li><p><strong>lam</strong> (<em>float</em>) – Large asymptotic parameter λ &gt; 0.</p></li>
+<li><p><strong>lam</strong> (<em>float</em><em> or </em><em>ndarray</em>) – Large asymptotic parameter λ &gt; 0.  Pass an array to evaluate many
+values in one vectorised call; the returned terms have its shape.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
@@ -716,14 +717,14 @@ methods (STATIONARY_PHASE, LAPLACE, SADDLE_POINT).</p>
 <li><p><strong>plot_integrand</strong>
 2D map of the integrand f(x,y) = a(x,y)·exp(iλφ(x,y)) at a given λ.</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">STATIONARY_PHASE</span></code>: single panel, Re(f) — pure oscillation, <a href="#id41"><span class="problematic" id="id42">|f|</span></a> = const.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">STATIONARY_PHASE</span></code>: single panel, Re(f) — pure oscillation, <a href="#id43"><span class="problematic" id="id44">|f|</span></a> = const.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">LAPLACE</span></code>: single panel, Re(f) = a·exp(-λψ) — exponential envelope.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">SADDLE_POINT</span></code>: two panels, Re(f) and <a href="#id43"><span class="problematic" id="id44">|f|</span></a> = <a href="#id45"><span class="problematic" id="id46">|a|</span></a>·exp(-λ Im φ),
+<li><p><code class="docutils literal notranslate"><span class="pre">SADDLE_POINT</span></code>: two panels, Re(f) and <a href="#id45"><span class="problematic" id="id46">|f|</span></a> = <a href="#id47"><span class="problematic" id="id48">|a|</span></a>·exp(-λ Im φ),
 revealing both the oscillation pattern and the exponential damping.</p></li>
 </ul>
 </li>
 <li><p><strong>plot_asymptotic_convergence</strong>
-Log-log plot of <a href="#id47"><span class="problematic" id="id48">|I₀(λ)|</span></a> and <a href="#id49"><span class="problematic" id="id50">|I₁(λ)|</span></a> vs λ for any dimension and any method.
+Log-log plot of <a href="#id49"><span class="problematic" id="id50">|I₀(λ)|</span></a> and <a href="#id51"><span class="problematic" id="id52">|I₁(λ)|</span></a> vs λ for any dimension and any method.
 Overlays the theoretical decay slope λ^(-p) for verification.</p></li>
 </ul>
 <p class="rubric">Notes</p>
@@ -735,7 +736,7 @@ Overlays the theoretical decay slope λ^(-p) for verification.</p></li>
 <dt class="sig sig-object py" id="asymptotic.AsymptoticVisualizer.plot_asymptotic_convergence">
 <span class="sig-name descname"><span class="pre">plot_asymptotic_convergence</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#asymptotic.CriticalPoint" title="asymptotic.CriticalPoint"><span class="pre">CriticalPoint</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">lambda_start</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lambda_end</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">1000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">num_points</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">50</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="reference internal" href="_modules/asymptotic.html#AsymptoticVisualizer.plot_asymptotic_convergence"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#asymptotic.AsymptoticVisualizer.plot_asymptotic_convergence" title="Link to this definition"></a></dt>
 <dd><p>Log-log convergence diagnostic for any method and any dimension.</p>
-<p>Plots <a href="#id51"><span class="problematic" id="id52">|I₀(λ)|</span></a> and <a href="#id53"><span class="problematic" id="id54">|I₁(λ)|</span></a> vs λ and compares the empirical slope
+<p>Plots <a href="#id53"><span class="problematic" id="id54">|I₀(λ)|</span></a> and <a href="#id55"><span class="problematic" id="id56">|I₁(λ)|</span></a> vs λ and compares the empirical slope
 with the theoretical decay exponent −p:</p>
 <table class="docutils align-default">
 <colgroup>
@@ -782,7 +783,7 @@ with the theoretical decay exponent −p:</p>
 <ul class="simple">
 <li><p>A straight line on the log-log plot confirms the asymptotic regime.</p></li>
 <li><p>Deviations at small λ indicate pre-asymptotic behaviour.</p></li>
-<li><p>The correction term <a href="#id55"><span class="problematic" id="id56">|I₁|</span></a> should be parallel to <a href="#id57"><span class="problematic" id="id58">|I₀|</span></a> but shifted
+<li><p>The correction term <a href="#id57"><span class="problematic" id="id58">|I₁|</span></a> should be parallel to <a href="#id59"><span class="problematic" id="id60">|I₀|</span></a> but shifted
 down by slope −1 for Morse / Laplace points.</p></li>
 </ul>
 </dd></dl>
@@ -811,7 +812,7 @@ a given parameter λ.</p>
 <td><p>f = a·exp(-λψ) — real exponential concentration</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">SADDLE_POINT</span></code></p></td>
-<td><p>Re(f) | <a href="#id59"><span class="problematic" id="id60">|f|</span></a> = <a href="#id61"><span class="problematic" id="id62">|a|</span></a>·exp(-λ Im φ) side-by-side:
+<td><p>Re(f) | <a href="#id61"><span class="problematic" id="id62">|f|</span></a> = <a href="#id63"><span class="problematic" id="id64">|a|</span></a>·exp(-λ Im φ) side-by-side:
 left shows oscillations, right shows the exponential damping envelope</p></td>
 </tr>
 </tbody>
@@ -832,7 +833,7 @@ everywhere <em>except</em> near stationary points (∇φ = 0), where the phase
 is locally flat — this is the geometric core of the method.</p></li>
 <li><p>For <code class="docutils literal notranslate"><span class="pre">LAPLACE</span></code>, the integrand concentrates sharply around the minimum of
 Im(φ) = ψ, illustrating why only a small neighbourhood contributes.</p></li>
-<li><p>For <code class="docutils literal notranslate"><span class="pre">SADDLE_POINT</span></code>, <a href="#id63"><span class="problematic" id="id64">|f|</span></a> reveals the exponential ridge structure while
+<li><p>For <code class="docutils literal notranslate"><span class="pre">SADDLE_POINT</span></code>, <a href="#id65"><span class="problematic" id="id66">|f|</span></a> reveals the exponential ridge structure while
 Re(f) shows the additional rapid oscillations along the ridge.</p></li>
 </ul>
 </dd></dl>
@@ -872,7 +873,7 @@ Re(f) shows the additional rapid oscillations along the ridge.</p></li>
 <td></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">display='abs'</span></code></p></td>
-<td><p><a href="#id65"><span class="problematic" id="id66">|φ|</span></a></p></td>
+<td><p><a href="#id67"><span class="problematic" id="id68">|φ|</span></a></p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">display='arg'</span></code></p></td>
 <td><p>arg(φ)</p></td>
@@ -1261,15 +1262,20 @@ consistency with StationaryPhaseEvaluator.</p>
 <dt class="sig sig-object py" id="asymptotic.LaplaceEvaluator.evaluate">
 <span class="sig-name descname"><span class="pre">evaluate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cp</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#asymptotic.CriticalPoint" title="asymptotic.CriticalPoint"><span class="pre">CriticalPoint</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">lam</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#asymptotic.AsymptoticContribution" title="asymptotic.AsymptoticContribution"><span class="pre">AsymptoticContribution</span></a></span></span><a class="reference internal" href="_modules/asymptotic.html#LaplaceEvaluator.evaluate"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#asymptotic.LaplaceEvaluator.evaluate" title="Link to this definition"></a></dt>
 <dd><p>Standard Laplace formula for n dimensions with anharmonic corrections.</p>
-<dl class="simple">
+<dl>
 <dt>Leading term (Order 0):</dt><dd><p>I₀(λ) = a(x_c) · exp(-λ φ(x_c)) · (2π/λ)^(n/2) · <a href="#id31"><span class="problematic" id="id32">|</span></a>det H|^(-1/2)</p>
 </dd>
-<dt>Correction term (Order 1, relative order O(1/λ)):</dt><dd><p>I₁(λ) = I₀(λ) · (1/λ) · C</p>
-</dd>
-<dt>where the real correction factor C is:</dt><dd><p>C = (1/2) Tr(H⁻¹ ∇²a) − (1/2) ⟨∇a, (H⁻¹ ⊗ H⁻¹) D³φ⟩ − (1/8) (H⁻¹ ⊗ H⁻¹) : D⁴φ
-+ (5/24) (H⁻¹ ⊗ H⁻¹ ⊗ H⁻¹) : (D³φ ⊗ D³φ)</p>
+<dt>Correction term (Order 1, relative order O(1/λ)):</dt><dd><p>I₁(λ) = exp(-λ φ(x_c)) · (2π/λ)^(n/2) · <a href="#id33"><span class="problematic" id="id34">|</span></a>det H|^(-1/2) · C / λ</p>
+<dl class="simple">
+<dt>C = (1/2) Tr(H⁻¹ ∇²a) − (1/2) ∇aᵀ H⁻¹ V</dt><dd><ul class="simple">
+<li><p>a · [ −(1/8) S₄ + (1/8) Vᵀ H⁻¹ V + (1/12) Θ ]</p></li>
+</ul>
 </dd>
 </dl>
+</dd>
+</dl>
+<p>where V_k = Σ (H⁻¹)ᵢⱼ D³φᵢⱼₖ, S₄ = (H⁻¹ ⊗ H⁻¹) : D⁴φ and
+Θ = Σ D³φᵢⱼₖ D³φₗₘₙ (H⁻¹)ᵢₗ (H⁻¹)ⱼₘ (H⁻¹)ₖₙ.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -1318,9 +1324,9 @@ i.e. solutions of ∇φ(z) = 0 with z ∈ ℂⁿ.</p>
 <h2>Strategy (naive continuation)<a class="headerlink" href="#strategy-naive-continuation" title="Link to this heading"></a></h2>
 <ol class="arabic">
 <li><p>Start from real initial guesses x₀ ∈ ℝⁿ (supplied by the caller).</p></li>
-<li><p>Analytically continue into ℂⁿ by minimising <a href="#id33"><span class="problematic" id="id34">|</span></a>∇φ(z)|² over the 2n
+<li><p>Analytically continue into ℂⁿ by minimising <a href="#id35"><span class="problematic" id="id36">|</span></a>∇φ(z)|² over the 2n
 real degrees of freedom (Re z, Im z), using scipy.optimize.minimize.</p></li>
-<li><p>Accept a point z_c if <a href="#id35"><span class="problematic" id="id36">|</span></a>∇φ(z_c)|² &lt; tolerance.</p></li>
+<li><p>Accept a point z_c if <a href="#id37"><span class="problematic" id="id38">|</span></a>∇φ(z_c)|² &lt; tolerance.</p></li>
 <li><p>Apply the standard Morse formula with the complex Hessian:</p>
 <p>I(λ) ≈ (2π/λ)^(n/2) · a(z_c) · exp(iλφ(z_c)) · 1/√det(∇²φ(z_c))</p>
 <p>where the complex square root is chosen with positive real part
@@ -1348,11 +1354,11 @@ issued and a zero contribution is returned.</p></li>
 </ul>
 <p class="rubric">References</p>
 <aside class="footnote-list brackets">
-<aside class="footnote brackets" id="id37" role="doc-footnote">
+<aside class="footnote brackets" id="id39" role="doc-footnote">
 <span class="label"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></span>
 <p>Bleistein &amp; Handelsman, “Asymptotic Expansions of Integrals” (1975)</p>
 </aside>
-<aside class="footnote brackets" id="id38" role="doc-footnote">
+<aside class="footnote brackets" id="id40" role="doc-footnote">
 <span class="label"><span class="fn-bracket">[</span>2<span class="fn-bracket">]</span></span>
 <p>Delabaere &amp; Howls, “Global asymptotics for multiple integrals with
 boundaries” (2002)</p>
@@ -1406,7 +1412,7 @@ coordinate returned by find_saddle_points().</p></li>
 <dd><p>Search for saddle points z_c ∈ ℂⁿ satisfying ∇φ(z_c) = 0.</p>
 <p>The search minimises the real function</p>
 <blockquote>
-<div><p>F(u, v) = <a href="#id39"><span class="problematic" id="id40">|</span></a>∇φ(u + iv)|²,   u, v ∈ ℝⁿ</p>
+<div><p>F(u, v) = <a href="#id41"><span class="problematic" id="id42">|</span></a>∇φ(u + iv)|²,   u, v ∈ ℝⁿ</p>
 </div></blockquote>
 <p>starting from (u₀, v₀) = (x₀, 0) for each real guess x₀.</p>
 <dl class="field-list simple">
@@ -1548,19 +1554,19 @@ numbers indexed by critical point and by expansion order (leading / correction).
 The natural display axis is therefore λ, shown on a log scale.</p>
 <p>The function produces a figure with three stacked panels:</p>
 <dl class="simple">
-<dt><strong>Panel 1 — Leading terms</strong> (one curve per critical point)</dt><dd><p><a href="#id67"><span class="problematic" id="id68">|I₀ⱼ(λ)|</span></a> = <a href="#id69"><span class="problematic" id="id70">|leading_term|</span></a> for each critical point j, plotted on a
+<dt><strong>Panel 1 — Leading terms</strong> (one curve per critical point)</dt><dd><p><a href="#id69"><span class="problematic" id="id70">|I₀ⱼ(λ)|</span></a> = <a href="#id71"><span class="problematic" id="id72">|leading_term|</span></a> for each critical point j, plotted on a
 log-log scale.  A theoretical reference line λ^(-p) is overlaid using
 the <code class="docutils literal notranslate"><span class="pre">order_leading</span></code> attribute of the first evaluated contribution.
 The label includes the critical-point coordinates, its singularity type,
 and its integration method.</p>
 </dd>
-<dt><strong>Panel 2 — Correction terms</strong> (one curve per critical point, optional)</dt><dd><p><a href="#id71"><span class="problematic" id="id72">|I₁ⱼ(λ)|</span></a> = <a href="#id73"><span class="problematic" id="id74">|correction_term|</span></a>.  For degenerate singularities (Airy,
+<dt><strong>Panel 2 — Correction terms</strong> (one curve per critical point, optional)</dt><dd><p><a href="#id73"><span class="problematic" id="id74">|I₁ⱼ(λ)|</span></a> = <a href="#id75"><span class="problematic" id="id76">|correction_term|</span></a>.  For degenerate singularities (Airy,
 Pearcey) where the correction is not computed the curve is omitted and
 a note is added to the legend.  Shown only when <code class="docutils literal notranslate"><span class="pre">show_correction=True</span></code>.</p>
 </dd>
-<dt><strong>Panel 3 — Coherent total sum</strong> (optional)</dt><dd><p><a href="#id75"><span class="problematic" id="id76">|I(λ)|</span></a> = <a href="#id77"><span class="problematic" id="id78">|Σⱼ (leading_termⱼ + correction_termⱼ)|</span></a> — the coherent sum
+<dt><strong>Panel 3 — Coherent total sum</strong> (optional)</dt><dd><p><a href="#id77"><span class="problematic" id="id78">|I(λ)|</span></a> = <a href="#id79"><span class="problematic" id="id80">|Σⱼ (leading_termⱼ + correction_termⱼ)|</span></a> — the coherent sum
 of all contributions, including interference between critical points.
-A second curve shows the incoherent upper bound Σⱼ <a href="#id79"><span class="problematic" id="id80">|total_valueⱼ|</span></a>.
+A second curve shows the incoherent upper bound Σⱼ <a href="#id81"><span class="problematic" id="id82">|total_valueⱼ|</span></a>.
 Shown only when <code class="docutils literal notranslate"><span class="pre">show_coherent_sum=True</span></code>.</p>
 </dd>
 </dl>
