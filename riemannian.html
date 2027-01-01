@@ -324,17 +324,15 @@ volume form dV = √|g| dx∧dy.</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">hodge_star(metric,</span> <span class="pre">form_degree)</span></code> — symbolic Hodge star on 0-, 1-,
 and 2-forms.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">de_rham_laplacian(metric,</span> <span class="pre">form_degree)</span></code> — symbolic de Rham-Hodge
-Laplacian Delta = d delta + delta d on 0- and 1-forms, including the
-Weitzenbock curvature correction K*id for 1-forms; returns a dict with
+Laplacian Delta = -(d delta + delta d) on 1-forms; returns a dict with
 the principal symbol, subprincipal symbol, Weitzenbock term, and a
 callable <code class="docutils literal notranslate"><span class="pre">'action'</span></code> that applies the operator symbolically.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">hodge_decomposition(metric,</span> <span class="pre">omega,</span> <span class="pre">domain,</span> <span class="pre">form_degree)</span></code> — numerical
 Hodge-Helmholtz decomposition of a 1-form or 2-form into exact,
 co-exact, and harmonic parts on a rectangular domain.  The exact
 potential phi is solved with homogeneous Dirichlet BC (phi = 0 on dOmega)
-and the co-exact potential psi with Neumann-pinned BC (d_n psi = 0 on
-dOmega, gauge fixed at one interior node).  The harmonic residual
-captures the de Rham cohomology class of the input form.</p></li>
+and the co-exact potential psi also with Dirichlet BC.  The harmonic part
+is the residual.  A rectangle has no cohomology in degree 1 or 2.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">visualize_hodge_decomposition(decomp)</span></code> — vector-field or scalar-field
 plot of the three Hodge components with a metric-weighted energy bar
 chart.</p></li>
@@ -342,8 +340,8 @@ chart.</p></li>
 </dd>
 <dt><code class="docutils literal notranslate"><span class="pre">RiemannianGrid</span></code> class</dt><dd><p>Helper assembled once from a <code class="docutils literal notranslate"><span class="pre">Metric</span></code> and a rectangular domain.  Caches
 the N^2 x N^2 sparse FEM matrix for Delta_0 (scalar Laplace-Beltrami) and
-the 2N^2 x 2N^2 block matrix for Delta_1 (de Rham Laplacian on 1-forms
-with Weitzenbock correction K*id).  Exposes two public solvers:</p>
+the 2N^2 x 2N^2 block matrix for Delta_1 (de Rham Laplacian on 1-forms,
+including the coupling between components).  Exposes two public solvers:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">solve_poisson_dirichlet(rhs)</span></code> — Delta_0 u = f with u = 0 on dOmega.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">solve_poisson_neumann(rhs)</span></code> — Delta_0 u = f with d_n u = 0 on dOmega;
@@ -434,13 +432,9 @@ standard 5-point finite-volume stencil with cross-derivative terms for
 off-diagonal metric components, divided by sqrt(g) to recover the true
 operator.</p>
 <p>The <strong>de Rham Laplacian</strong> Delta = d delta + delta d on k-forms coincides with
-the Laplace-Beltrami operator on 0-forms and satisfies the <strong>Weitzenbock
-identity</strong> on 1-forms in 2D:</p>
-<blockquote>
-<div><p>Delta alpha = nabla* nabla alpha + K * alpha,</p>
-</div></blockquote>
-<p>where nabla* nabla is the rough (connection) Laplacian acting component-wise
-and K is the Gaussian curvature.</p>
+the Laplace-Beltrami operator on 0-forms, up to sign.  The code uses
+Delta = -(d delta + delta d), the negative operator.  On 1-forms it couples
+the components through the Christoffel symbols.</p>
 <p>The <strong>Hodge decomposition</strong> of a differential form on a compact domain Omega
 in 2D is as follows:</p>
 <ul class="simple">
@@ -2314,16 +2308,9 @@ Repeatedly calling this function with doubling frequency (as done by
 Δ = dδ + δd on k-forms (2D only).</p>
 <p>For <code class="docutils literal notranslate"><span class="pre">form_degree=0</span></code> the result is identical to
 <a class="reference internal" href="#riemannian.Metric.laplace_beltrami_symbol" title="riemannian.Metric.laplace_beltrami_symbol"><code class="xref py py-meth docutils literal notranslate"><span class="pre">Metric.laplace_beltrami_symbol()</span></code></a>.</p>
-<p>For <code class="docutils literal notranslate"><span class="pre">form_degree=1</span></code> the <strong>Weitzenböck identity</strong></p>
-<blockquote>
-<div><p>Δα = ∇*∇α + Ric(α♯)♭</p>
-</div></blockquote>
-<p>is used.  In 2D the Ricci endomorphism on 1-forms is simply K·id
-(multiplication by the Gaussian curvature), so</p>
-<blockquote>
-<div><p>(Δα)ᵢ = (∇*∇α)ᵢ + K αᵢ ,</p>
-</div></blockquote>
-<p>where (∇*∇α)ᵢ is the component-wise rough Laplacian.</p>
+<p>For <code class="docutils literal notranslate"><span class="pre">form_degree=1</span></code> the operator is computed as -(dδ + δd)α, so that
+its sign matches the Laplace-Beltrami operator.  The ‘weitzenbock’ key
+holds the Gaussian curvature K.</p>
 <p>For <code class="docutils literal notranslate"><span class="pre">form_degree=2</span></code> the operator is obtained from the scalar
 Laplace–Beltrami via the Hodge star:</p>
 <blockquote>
@@ -2810,7 +2797,7 @@ harmonic  = h₀</p>
 <p>The scalar potentials φ and ψ satisfy the Poisson equations</p>
 <blockquote>
 <div><p>Δ₀ φ = δα            (Dirichlet boundary condition)
-Δ₀ ψ = -δ(⋆α)         (Neumann boundary condition)</p>
+Δ₀ ψ = -δ(⋆α)         (Dirichlet boundary condition)</p>
 </div></blockquote>
 <p>with the gauge fixed by pinning an interior grid point to zero
 for the Neumann problem.  The decomposition is then</p>
@@ -2993,11 +2980,11 @@ with boundary:</p>
 <dl class="simple">
 <dt>with boundary conditions:</dt><dd><ul class="simple">
 <li><p>φ satisfies homogeneous Dirichlet BC (φ = 0 on ∂M) to ensure uniqueness,</p></li>
-<li><p>ψ satisfies homogeneous Neumann BC (∂ₙψ = 0 on ∂M) for the same reason.</p></li>
+<li><p>ψ satisfies homogeneous Dirichlet BC (ψ = 0 on ∂M).</p></li>
 </ul>
 </dd>
 </dl>
-<p>The gauge for ψ is fixed by pinning one interior grid point to zero.</p>
+<p>A Neumann condition on ψ would leave part of the curl of α in h.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
