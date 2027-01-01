@@ -135,17 +135,15 @@ Differential-form layer (2D only)
     * ``hodge_star(metric, form_degree)`` — symbolic Hodge star on 0-, 1-,
       and 2-forms.
     * ``de_rham_laplacian(metric, form_degree)`` — symbolic de Rham-Hodge
-      Laplacian Delta = d delta + delta d on 0- and 1-forms, including the
-      Weitzenbock curvature correction K*id for 1-forms; returns a dict with
+      Laplacian Delta = -(d delta + delta d) on 1-forms; returns a dict with
       the principal symbol, subprincipal symbol, Weitzenbock term, and a
       callable ``'action'`` that applies the operator symbolically.
     * ``hodge_decomposition(metric, omega, domain, form_degree)`` — numerical
       Hodge-Helmholtz decomposition of a 1-form or 2-form into exact,
       co-exact, and harmonic parts on a rectangular domain.  The exact
       potential phi is solved with homogeneous Dirichlet BC (phi = 0 on dOmega)
-      and the co-exact potential psi with Neumann-pinned BC (d_n psi = 0 on
-      dOmega, gauge fixed at one interior node).  The harmonic residual
-      captures the de Rham cohomology class of the input form.
+      and the co-exact potential psi also with Dirichlet BC.  The harmonic part
+      is the residual.  A rectangle has no cohomology in degree 1 or 2.
     * ``visualize_hodge_decomposition(decomp)`` — vector-field or scalar-field
       plot of the three Hodge components with a metric-weighted energy bar
       chart.
@@ -153,8 +151,8 @@ Differential-form layer (2D only)
 ``RiemannianGrid`` class
     Helper assembled once from a ``Metric`` and a rectangular domain.  Caches
     the N^2 x N^2 sparse FEM matrix for Delta_0 (scalar Laplace-Beltrami) and
-    the 2N^2 x 2N^2 block matrix for Delta_1 (de Rham Laplacian on 1-forms
-    with Weitzenbock correction K*id).  Exposes two public solvers:
+    the 2N^2 x 2N^2 block matrix for Delta_1 (de Rham Laplacian on 1-forms,
+    including the coupling between components).  Exposes two public solvers:
 
     * ``solve_poisson_dirichlet(rhs)`` — Delta_0 u = f with u = 0 on dOmega.
     * ``solve_poisson_neumann(rhs)`` — Delta_0 u = f with d_n u = 0 on dOmega;
@@ -240,13 +238,9 @@ off-diagonal metric components, divided by sqrt(g) to recover the true
 operator.
 
 The **de Rham Laplacian** Delta = d delta + delta d on k-forms coincides with
-the Laplace-Beltrami operator on 0-forms and satisfies the **Weitzenbock
-identity** on 1-forms in 2D:
-
-    Delta alpha = nabla* nabla alpha + K * alpha,
-
-where nabla* nabla is the rough (connection) Laplacian acting component-wise
-and K is the Gaussian curvature.
+the Laplace-Beltrami operator on 0-forms, up to sign.  The code uses
+Delta = -(d delta + delta d), the negative operator.  On 1-forms it couples
+the components through the Christoffel symbols.
 
 The **Hodge decomposition** of a differential form on a compact domain Omega
 in 2D is as follows:
@@ -288,6 +282,8 @@ References
 """
 
 from imports import *
+from scipy.sparse import kron as sparse_kron, csr_matrix, diags, eye as sparse_eye, bmat as sparse_bmat
+from sympy import Function, Dummy, Derivative, sympify, diff, simplify, lambdify
 from symplectic import hamiltonian_flow as symp_hamiltonian_flow
 from scipy.sparse.linalg import eigsh  # generalized eigenvalue solver, spectral geometry
 
@@ -3652,6 +3648,33 @@ def is_exact(metric, omega, form_degree):
 # =============================================================================
 # Option A — full symbolic de Rham Laplacian
 # =============================================================================
+def _hodge_laplacian_1form_expr(metric, a, b):
+    """
+    Components of -(dδ + δd)α for α = a dx + b dy, valid in any 2D coordinates.
+    Also returns the component-wise scalar Laplacian of a and b.
+    Only det(g) is used (no square root), so no Abs() appears.
+    """
+    q = metric.coords
+    g = metric.g_matrix
+    G = g.inv()
+    det = g.det()
+    L = [diff(det, v) / (2 * det) for v in q]        # d(log sqrt(det g))
+
+    def div(v):
+        return sum(diff(v[i], q[i]) + L[i] * v[i] for i in range(2))
+
+    def raise_index(v):
+        return [G[i, 0] * v[0] + G[i, 1] * v[1] for i in range(2)]
+
+    d = div(raise_index((a, b)))
+    c = diff(b, q[0]) - diff(a, q[1])
+    m = [diff(c, q[i]) - L[i] * c for i in range(2)]
+    up = raise_index(m)
+    full = (diff(d, q[0]) - up[1], diff(d, q[1]) + up[0])
+    scalar = tuple(div(raise_index([diff(f, v) for v in q])) for f in (a, b))
+    return full, scalar
+
+
 def de_rham_laplacian(metric, form_degree):
     """
     Compute the symbol and symbolic action of the de Rham–Hodge Laplacian
@@ -3660,16 +3683,9 @@ def de_rham_laplacian(metric, form_degree):
     For ``form_degree=0`` the result is identical to
     :meth:`Metric.laplace_beltrami_symbol`.
 
-    For ``form_degree=1`` the **Weitzenböck identity**
-
-        Δα = ∇*∇α + Ric(α♯)♭
-
-    is used.  In 2D the Ricci endomorphism on 1-forms is simply K·id
-    (multiplication by the Gaussian curvature), so
-
-        (Δα)ᵢ = (∇*∇α)ᵢ + K αᵢ ,
-
-    where (∇*∇α)ᵢ is the component-wise rough Laplacian.
+    For ``form_degree=1`` the operator is computed as -(dδ + δd)α, so that
+    its sign matches the Laplace-Beltrami operator.  The 'weitzenbock' key
+    holds the Gaussian curvature K.
 
     For ``form_degree=2`` the operator is obtained from the scalar
     Laplace–Beltrami via the Hodge star:
@@ -3776,27 +3792,13 @@ def de_rham_laplacian(metric, form_degree):
 
         def _action_1(alpha):
             """
-            Apply the de Rham Laplacian Δ to a 1‑form α.
+            Apply Δ = -(dδ + δd) to the 1-form α = (α₀, α₁).
 
-            Uses the Weitzenböck identity Δα = ∇*∇α + K·α, where K is the
-            Gaussian curvature and ∇*∇ is the rough (connection) Laplacian
-            acting component‑wise (each component is processed by the scalar
-            Laplace–Beltrami operator).
-
-            Parameters
-            ----------
-            alpha : tuple of two sympy.Expr
-                Covariant components (α₀, α₁) of the 1‑form.
-
-            Returns
-            -------
-            tuple of two sympy.Expr
-                Covariant components ((Δα)₀, (Δα)₁) of the resulting 1‑form.
+            This sign makes the principal part agree with the (negative)
+            Laplace-Beltrami operator.  Returns the covariant components.
             """
-            return tuple(
-                simplify(_scalar_laplacian(a) + K * a)
-                for a in alpha
-            )
+            full, _ = _hodge_laplacian_1form_expr(metric, *map(sympify, alpha))
+            return tuple(simplify(c) for c in full)
 
         return {
             'principal':    simplify(principal),
@@ -4202,47 +4204,60 @@ class RiemannianGrid:
         for data, k in stencil_diags:
             A.setdiag(data, k)
     
-        cross = (self.sqrt_det * self.g_inv01) / (4 * dx * dy)
-        for di, dj in [(1, 1), (1, -1), (-1, 1), (-1, -1)]:
-            ri   = slice(0, N - 1) if di > 0 else slice(1, N)
-            rj   = slice(0, N - 1) if dj > 0 else slice(1, N)
-            mask = np.zeros((N, N), dtype=bool)
-            mask[ri, rj] = True
-            idx  = self._src[mask].flatten()
-            A[idx, idx + di * N + dj] += (di * dj) * cross[mask].flatten()
-    
+        # Cross terms: d_x(c d_y u) + d_y(c d_x u), with c = sqrt(g) g^xy
+        Dx, Dy = self._central_differences()
+        C = diags((self.sqrt_det * self.g_inv01).ravel())
+        A = A.tocsr() + Dx @ C @ Dy + Dy @ C @ Dx
+
         # ✅ FIX 1: divide every row by √g to get the true (1/√g)∂(√g g^{ij}∂) operator
         inv_sqrt_det = diags(1.0 / (self.sqrt_det.ravel() + 1e-14), format='csr')
         return inv_sqrt_det.dot(A.tocsr())
     
 
+    def _central_differences(self):
+        """Central difference matrices (missing boundary neighbours are zero)."""
+        N = self.N
+        def D(h):
+            o = np.ones(N - 1) / (2 * h)
+            return diags([-o, o], [-1, 1], shape=(N, N))
+        I_N = sparse_eye(N)
+        return (sparse_kron(D(self.dx), I_N, format='csr'),
+                sparse_kron(I_N, D(self.dy), format='csr'))
+
     def _assemble_1form_laplacian(self):
         """
-        Build the 2N²×2N² sparse matrix for the de Rham Laplacian on 1-forms,
+        Build the 2N²×2N² matrix of Δ₁ = -(dδ + δd) on 1-forms.
 
-            Δ₁ = ∇*∇ + K·id  (Weitzenböck),
-
-        where the rough Laplacian ∇*∇ acts component-wise (same stencil as
-        Δ₀ for each scalar component), and K is the Gaussian curvature
-        evaluated on the grid, adding a diagonal block K·I to each component.
-
-        The matrix has the 2×2 block structure:
-            [ Δ₀ + K·I      0      ]
-            [    0       Δ₀ + K·I  ]
+        Δ₁ has the same principal part as Δ₀ applied to each component, so the
+        matrix is diag(Δ₀, Δ₀) plus the first- and zeroth-order terms (which
+        couple the components).  They vanish for a flat Cartesian metric.
         """
-    
-        K_expr  = self._metric.gauss_curvature()
-        K_func  = lambdify(self._metric.coords, K_expr, 'numpy')
-        K_grid  = np.broadcast_to(K_func(self.X, self.Y), self.X.shape).copy()
-    
-        # ✅ FIX 2: Weitzenböck with geometer's sign is Δ₁ = Δ₀ + K·id,
-        #    where Δ₀ is already negative semi-definite.
-        #    K_diag must therefore be added (not subtracted), which is what
-        #    the code does — but only works correctly once A_scalar is the
-        #    true Δ₀ (Fix 1 above).  No change needed here beyond Fix 1.
-        K_diag = sparse_eye(self.N2, format='csr').multiply(K_grid.ravel())
-        block  = self.A_scalar + K_diag
-        return sparse_bmat([[block, None], [None, block]], format='csr')
+        x, y = self._metric.coords
+        fa, fb = Function('_a')(x, y), Function('_b')(x, y)
+        full, scalar = _hodge_laplacian_1form_expr(self._metric, fa, fb)
+        Dx, Dy = self._central_differences()
+        ops = (sparse_eye(self.N2, format='csr'), Dx, Dy)
+        jets = [[f, diff(f, x), diff(f, y)] for f in (fa, fb)]
+        syms = [[Dummy(), Dummy(), Dummy()] for _ in range(2)]
+        # derivatives must be substituted before the functions themselves
+        table = [(jets[k][n], syms[k][n]) for n in (1, 2, 0) for k in (0, 1)]
+
+        blocks = []
+        for row in range(2):
+            rest = (full[row] - scalar[row]).doit().subs(table)
+            line = []
+            for col in range(2):
+                block = self.A_scalar if row == col else csr_matrix((self.N2, self.N2))
+                for n, op in enumerate(ops):
+                    coeff = rest.diff(syms[col][n])
+                    assert not coeff.atoms(Derivative), "unexpected 2nd-order term"
+                    values = lambdify((x, y), coeff, 'numpy')(self.X, self.Y)
+                    values = np.broadcast_to(values, self.X.shape).astype(float)
+                    if np.any(values):
+                        block = block + diags(values.ravel()) @ op
+                line.append(block)
+            blocks.append(line)
+        return sparse_bmat(blocks, format='csr')
 
     # ------------------------------------------------------------------
     # Public solver
@@ -4656,7 +4671,7 @@ def hodge_decomposition(metric, omega_components, domain, resolution=50,
         The scalar potentials φ and ψ satisfy the Poisson equations
 
             Δ₀ φ = δα            (Dirichlet boundary condition)
-            Δ₀ ψ = -δ(⋆α)         (Neumann boundary condition)
+            Δ₀ ψ = -δ(⋆α)         (Dirichlet boundary condition)
 
         with the gauge fixed by pinning an interior grid point to zero
         for the Neumann problem.  The decomposition is then
@@ -4895,9 +4910,9 @@ def hodge_decomposition_1form(grid, omega_components, _eval, _codf, _star1, dx, 
 
     with boundary conditions:
         - φ satisfies homogeneous Dirichlet BC (φ = 0 on ∂M) to ensure uniqueness,
-        - ψ satisfies homogeneous Neumann BC (∂ₙψ = 0 on ∂M) for the same reason.
+        - ψ satisfies homogeneous Dirichlet BC (ψ = 0 on ∂M).
 
-    The gauge for ψ is fixed by pinning one interior grid point to zero.
+    A Neumann condition on ψ would leave part of the curl of α in h.
 
     Parameters
     ----------
@@ -4931,10 +4946,10 @@ def hodge_decomposition_1form(grid, omega_components, _eval, _codf, _star1, dx, 
     phi = grid.solve_poisson_dirichlet(-_codf(alpha_x, alpha_y))
     ex_x, ex_y = _gradient(phi, dx, dy)
 
-    # 2. Solve Co-Exact Potential on the remainder (Neumann BC)
+    # 2. Solve Co-Exact Potential on the remainder (Dirichlet BC)
     # Using remainder (alpha - dphi) ensures strict orthogonal projection
     rem_x, rem_y = alpha_x - ex_x, alpha_y - ex_y
-    psi = grid.solve_poisson_neumann(_codf(*_star1(rem_x, rem_y)))
+    psi = grid.solve_poisson_dirichlet(_codf(*_star1(rem_x, rem_y)))
     co_x, co_y = _star1(*_gradient(psi, dx, dy))
 
     # 3. Harmonic part is the remainder. Due to Dirichlet BC on phi,
@@ -5006,7 +5021,7 @@ def hodge_decomposition_2form(grid, omega_components, _eval, _codf, _star1, _sta
     f       = _eval(omega_components)
     f_tilde = _star2(f)
 
-    phi = -grid.solve_poisson_dirichlet(f_tilde)
+    phi = grid.solve_poisson_dirichlet(f_tilde)
 
     dphi_x, dphi_y       = _gradient(phi, dx, dy)
     star_dphi_x, star_dphi_y = _star1(dphi_x, dphi_y)
@@ -5104,8 +5119,8 @@ def analyze_hodge_decomposition(decomp, original=None, print_report=True, show_p
         flux_y = grid.sqrt_det * alpha_up_y
     
         # Compute divergence via central differences
-        div_x = np.gradient(flux_x, grid.dx, axis=1)
-        div_y = np.gradient(flux_y, grid.dy, axis=0)
+        div_x = np.gradient(flux_x, grid.dx, axis=0)
+        div_y = np.gradient(flux_y, grid.dy, axis=1)
     
         # d* alpha = - (1 / sqrt|g|) * div(sqrt|g| * alpha^up)
         return -(div_x + div_y) / grid.sqrt_det
@@ -5913,7 +5928,7 @@ def _visualize_hodge_decomposition_3d(decomp, grid, form_degree,
         ax6.set_ylim(0, max(fracs)*1.2 + 5)
         fig.suptitle('Hodge Decomposition of a 0‑Form   f = Δu + h₀',
                      fontsize=14, y=1.01)
-        plt.tight_layout()
+#        plt.tight_layout()
         plt.close(fig)
         plt.show()
 

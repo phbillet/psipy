@@ -452,6 +452,17 @@
         <span class="k">else</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">method</span> <span class="o">=</span> <span class="n">method</span>
 
+        <span class="c1"># Laplace: everything downstream works with the real potential psi in</span>
+        <span class="c1"># exp(-lambda*psi).  Accept either psi itself or phi = i*psi (the AUTO case).</span>
+        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">method</span> <span class="o">==</span> <span class="n">IntegralMethod</span><span class="o">.</span><span class="n">LAPLACE</span> <span class="ow">and</span> <span class="bp">self</span><span class="o">.</span><span class="n">phase_expr</span><span class="o">.</span><span class="n">has</span><span class="p">(</span><span class="n">I</span><span class="p">):</span>
+            <span class="n">psi</span> <span class="o">=</span> <span class="n">expand</span><span class="p">(</span><span class="o">-</span><span class="n">I</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">phase_expr</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">psi</span><span class="o">.</span><span class="n">has</span><span class="p">(</span><span class="n">I</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="s2">"LAPLACE requires a real potential psi, or a purely imaginary "</span>
+                    <span class="s2">"phase phi = i*psi; use SADDLE_POINT for complex phases."</span>
+                <span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">phase_expr</span> <span class="o">=</span> <span class="n">psi</span>
+
         <span class="bp">self</span><span class="o">.</span><span class="n">_prepare_derivatives</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_create_numerical_functions</span><span class="p">()</span>
 
@@ -492,6 +503,12 @@
         <span class="c1"># Replace variables with real-stamped symbols for re / im</span>
         <span class="n">real_vars</span> <span class="o">=</span> <span class="p">[</span><span class="n">Symbol</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">v</span><span class="p">),</span> <span class="n">real</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">variables</span><span class="p">]</span>
         <span class="n">expr_real</span> <span class="o">=</span> <span class="n">phase_expr</span><span class="o">.</span><span class="n">subs</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">variables</span><span class="p">,</span> <span class="n">real_vars</span><span class="p">)))</span>
+
+        <span class="c1"># Cheap exact test first; simplify() is only needed when it is undecided.</span>
+        <span class="k">if</span> <span class="n">expr_real</span><span class="o">.</span><span class="n">is_extended_real</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">IntegralMethod</span><span class="o">.</span><span class="n">STATIONARY_PHASE</span>
+        <span class="k">if</span> <span class="n">expr_real</span><span class="o">.</span><span class="n">is_imaginary</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">IntegralMethod</span><span class="o">.</span><span class="n">LAPLACE</span>
 
         <span class="k">try</span><span class="p">:</span>
             <span class="n">re_part</span> <span class="o">=</span> <span class="n">simplify</span><span class="p">(</span><span class="n">re</span><span class="p">(</span><span class="n">expr_real</span><span class="p">))</span>
@@ -579,18 +596,25 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">d3_indices</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">d3_sym</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">itertools</span>
+        <span class="n">cache</span> <span class="o">=</span> <span class="p">{}</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">partial</span><span class="p">(</span><span class="n">idx</span><span class="p">):</span>
+            <span class="c1"># Mixed partials commute: (0,1,1), (1,0,1) and (1,1,0) are the same.</span>
+            <span class="n">key</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">idx</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">cache</span><span class="p">:</span>
+                <span class="n">cache</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">diff</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">phase_expr</span><span class="p">,</span> <span class="o">*</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">variables</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">key</span><span class="p">])</span>
+            <span class="k">return</span> <span class="n">cache</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+
         <span class="k">for</span> <span class="n">idx</span> <span class="ow">in</span> <span class="n">itertools</span><span class="o">.</span><span class="n">product</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">),</span> <span class="n">repeat</span><span class="o">=</span><span class="mi">3</span><span class="p">):</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">d3_indices</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">idx</span><span class="p">)</span>
-            <span class="n">var_seq</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">variables</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">idx</span><span class="p">]</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">d3_sym</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">diff</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">phase_expr</span><span class="p">,</span> <span class="o">*</span><span class="n">var_seq</span><span class="p">))</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">d3_sym</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">partial</span><span class="p">(</span><span class="n">idx</span><span class="p">))</span>
             
         <span class="c1"># D4 Tensor (Rank 4) - Required for 2nd order Morse correction</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">d4_indices</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">d4_sym</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">idx</span> <span class="ow">in</span> <span class="n">itertools</span><span class="o">.</span><span class="n">product</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dim</span><span class="p">),</span> <span class="n">repeat</span><span class="o">=</span><span class="mi">4</span><span class="p">):</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">d4_indices</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">idx</span><span class="p">)</span>
-            <span class="n">var_seq</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">variables</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">idx</span><span class="p">]</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">d4_sym</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">diff</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">phase_expr</span><span class="p">,</span> <span class="o">*</span><span class="n">var_seq</span><span class="p">))</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">d4_sym</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">partial</span><span class="p">(</span><span class="n">idx</span><span class="p">))</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_create_numerical_functions</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""</span>
@@ -613,8 +637,19 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">func_grad_amp</span> <span class="o">=</span> <span class="n">lambdify</span><span class="p">(</span><span class="n">vars_tuple</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">grad_amp_sym</span><span class="p">,</span> <span class="s1">'numpy'</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">func_hess_amp</span> <span class="o">=</span> <span class="n">lambdify</span><span class="p">(</span><span class="n">vars_tuple</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">hess_amp_sym</span><span class="p">,</span> <span class="s1">'numpy'</span><span class="p">)</span>
         
-        <span class="bp">self</span><span class="o">.</span><span class="n">func_d3</span> <span class="o">=</span> <span class="n">lambdify</span><span class="p">(</span><span class="n">vars_tuple</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">d3_sym</span><span class="p">,</span> <span class="s1">'numpy'</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">func_d4</span> <span class="o">=</span> <span class="n">lambdify</span><span class="p">(</span><span class="n">vars_tuple</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">d4_sym</span><span class="p">,</span> <span class="s1">'numpy'</span><span class="p">)</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">lambdify_unique</span><span class="p">(</span><span class="n">exprs</span><span class="p">):</span>
+            <span class="c1"># Generate code for the distinct entries only, then expand.</span>
+            <span class="n">unique</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">dict</span><span class="o">.</span><span class="n">fromkeys</span><span class="p">(</span><span class="n">exprs</span><span class="p">))</span>
+            <span class="n">where</span> <span class="o">=</span> <span class="p">[</span><span class="n">unique</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">e</span><span class="p">)</span> <span class="k">for</span> <span class="n">e</span> <span class="ow">in</span> <span class="n">exprs</span><span class="p">]</span>
+            <span class="n">f</span> <span class="o">=</span> <span class="n">lambdify</span><span class="p">(</span><span class="n">vars_tuple</span><span class="p">,</span> <span class="n">unique</span><span class="p">,</span> <span class="s1">'numpy'</span><span class="p">,</span> <span class="n">cse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+            <span class="k">def</span><span class="w"> </span><span class="nf">full</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">):</span>
+                <span class="n">values</span> <span class="o">=</span> <span class="n">f</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">)</span>
+                <span class="k">return</span> <span class="p">[</span><span class="n">values</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">where</span><span class="p">]</span>
+            <span class="k">return</span> <span class="n">full</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">func_d3</span> <span class="o">=</span> <span class="n">lambdify_unique</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">d3_sym</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">func_d4</span> <span class="o">=</span> <span class="n">lambdify_unique</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">d4_sym</span><span class="p">)</span>
 
 <div class="viewcode-block" id="Analyzer.find_critical_points">
 <a class="viewcode-back" href="../asymptotic.html#asymptotic.Analyzer.find_critical_points">[docs]</a>
@@ -649,6 +684,7 @@
             <span class="n">initial_guesses</span><span class="o">=</span><span class="n">initial_guesses</span><span class="p">,</span>
             <span class="n">tolerance</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">tolerance</span><span class="p">,</span>
             <span class="n">domain</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">domain</span><span class="p">,</span>
+            <span class="n">jac</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">func_hess</span><span class="p">,</span>      <span class="c1"># Newton fast path; L-BFGS-B is the fallback</span>
         <span class="p">)</span></div>
 
 
@@ -803,7 +839,13 @@
             <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">non_null_idxs</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
                 <span class="c1"># The eigenvalue IS the coefficient beta in phi ~ beta*v^2/2</span>
                 <span class="c1"># (since d²phi/dv² = beta for this form)</span>
-                <span class="n">quadratic_transverse</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">eigenvalues</span><span class="p">[</span><span class="n">non_null_idxs</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span>
+                <span class="n">t</span> <span class="o">=</span> <span class="n">non_null_idxs</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+                <span class="n">quadratic_transverse</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">eigenvalues</span><span class="p">[</span><span class="n">t</span><span class="p">]</span>
+                <span class="c1"># Eliminating the transverse variable (stationary in v) shifts the</span>
+                <span class="c1"># quartic term by -3*(D3_uuv)**2 / beta.</span>
+                <span class="n">v_t</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">eigenvectors</span><span class="p">[:,</span> <span class="n">t</span><span class="p">]</span>
+                <span class="n">c_uuv</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s1">'ijk,i,j,k-&gt;'</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">phase_d3</span><span class="p">,</span> <span class="n">v_null</span><span class="p">,</span> <span class="n">v_null</span><span class="p">,</span> <span class="n">v_t</span><span class="p">)</span>
+                <span class="n">gamma_coeff</span> <span class="o">-=</span> <span class="mf">3.0</span> <span class="o">*</span> <span class="n">c_uuv</span><span class="o">**</span><span class="mi">2</span> <span class="o">/</span> <span class="n">quadratic_transverse</span> <span class="o">/</span> <span class="mf">6.0</span>
         
         <span class="k">return</span> <span class="p">{</span>
             <span class="s1">'cubic'</span><span class="p">:</span> <span class="n">alpha</span><span class="p">,</span>               <span class="c1"># alpha for phi = alpha * u^3/3</span>
@@ -1326,11 +1368,13 @@
 <span class="sd">            I₀(λ) = a(x_c) · exp(-λ φ(x_c)) · (2π/λ)^(n/2) · |det H|^(-1/2)</span>
 
 <span class="sd">        Correction term (Order 1, relative order O(1/λ)):</span>
-<span class="sd">            I₁(λ) = I₀(λ) · (1/λ) · C</span>
+<span class="sd">            I₁(λ) = exp(-λ φ(x_c)) · (2π/λ)^(n/2) · |det H|^(-1/2) · C / λ</span>
 
-<span class="sd">        where the real correction factor C is:</span>
-<span class="sd">            C = (1/2) Tr(H⁻¹ ∇²a) − (1/2) ⟨∇a, (H⁻¹ ⊗ H⁻¹) D³φ⟩ − (1/8) (H⁻¹ ⊗ H⁻¹) : D⁴φ</span>
-<span class="sd">            + (5/24) (H⁻¹ ⊗ H⁻¹ ⊗ H⁻¹) : (D³φ ⊗ D³φ)</span>
+<span class="sd">            C = (1/2) Tr(H⁻¹ ∇²a) − (1/2) ∇aᵀ H⁻¹ V</span>
+<span class="sd">                + a · [ −(1/8) S₄ + (1/8) Vᵀ H⁻¹ V + (1/12) Θ ]</span>
+
+<span class="sd">        where V_k = Σ (H⁻¹)ᵢⱼ D³φᵢⱼₖ, S₄ = (H⁻¹ ⊗ H⁻¹) : D⁴φ and</span>
+<span class="sd">        Θ = Σ D³φᵢⱼₖ D³φₗₘₙ (H⁻¹)ᵢₗ (H⁻¹)ⱼₘ (H⁻¹)ₖₙ.</span>
 
 <span class="sd">        Args:</span>
 <span class="sd">            cp: CriticalPoint with a non-degenerate, positive definite Hessian.</span>
@@ -1365,7 +1409,8 @@
             <span class="p">)</span>
 
         <span class="n">prefactor</span> <span class="o">=</span> <span class="p">(</span><span class="mf">2.0</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">pi</span> <span class="o">*</span> <span class="n">inv_lam</span><span class="p">)</span> <span class="o">**</span> <span class="p">(</span><span class="n">n</span> <span class="o">/</span> <span class="mf">2.0</span><span class="p">)</span> <span class="o">/</span> <span class="n">np</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">det_h_abs</span><span class="p">)</span>
-        <span class="n">term0</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">amplitude_value</span> <span class="o">*</span> <span class="n">exponent</span> <span class="o">*</span> <span class="n">prefactor</span>
+        <span class="n">base</span> <span class="o">=</span> <span class="n">exponent</span> <span class="o">*</span> <span class="n">prefactor</span>          <span class="c1"># leading term without the amplitude</span>
+        <span class="n">term0</span> <span class="o">=</span> <span class="n">cp</span><span class="o">.</span><span class="n">amplitude_value</span> <span class="o">*</span> <span class="n">base</span>
 
         <span class="c1"># --- Second-order corrections (O(1/λ)) ---</span>
         <span class="c1"># Retrieve or recompute the inverse Hessian.</span>
@@ -1374,29 +1419,31 @@
         <span class="c1"># 1. Amplitude curvature: (1/2) Tr(H⁻¹ ∇²a)</span>
         <span class="n">term_lap_a</span> <span class="o">=</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s1">'ij,ij'</span><span class="p">,</span> <span class="n">h_inv</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">hess_amp</span><span class="p">)</span>
 
-        <span class="c1"># 2. Amplitude-gradient / cubic-phase coupling:</span>
-        <span class="c1">#    −(1/2) Σᵢⱼₖ (∇a)ᵢ (H⁻¹)ⱼₖ (H⁻¹)ₖₗ D³φⱼₖₗ</span>
-        <span class="c1">#    Rewritten as −(1/2) ⟨∇a, [(H⁻¹ ⊗ H⁻¹) : D³φ]⟩</span>
-        <span class="n">t_as3</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s1">'i,jkl,ij,kl'</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">grad_amp</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">phase_d3</span><span class="p">,</span> <span class="n">h_inv</span><span class="p">,</span> <span class="n">h_inv</span><span class="p">)</span>
+        <span class="c1"># V_k = sum_ij (H^-1)_ij D3_ijk</span>
+        <span class="n">V</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s1">'ij,ijk-&gt;k'</span><span class="p">,</span> <span class="n">h_inv</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">phase_d3</span><span class="p">)</span>
 
-        <span class="c1"># 3. Quartic phase anharmonicity:</span>
-        <span class="c1">#    −(1/8) Σᵢⱼₖₗ (H⁻¹)ᵢⱼ (H⁻¹)ₖₗ D⁴φᵢⱼₖₗ</span>
-        <span class="n">t_s4</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s1">'ijkl,ij,kl'</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">phase_d4</span><span class="p">,</span> <span class="n">h_inv</span><span class="p">,</span> <span class="n">h_inv</span><span class="p">)</span>
+        <span class="c1"># 2. Amplitude-gradient / cubic-phase coupling: -(1/2) grad(a)^T H^-1 V</span>
+        <span class="n">term_mix</span> <span class="o">=</span> <span class="o">-</span><span class="mf">0.5</span> <span class="o">*</span> <span class="p">(</span><span class="n">cp</span><span class="o">.</span><span class="n">grad_amp</span> <span class="o">@</span> <span class="n">h_inv</span> <span class="o">@</span> <span class="n">V</span><span class="p">)</span>
 
-        <span class="c1"># 4. Squared cubic anharmonicity (theta-graph Feynman diagram):</span>
-        <span class="c1">#    +(5/24) Σᵢⱼₖₗₘₙ (H⁻¹)ᵢₗ (H⁻¹)ⱼₘ (H⁻¹)ₖₙ D³φᵢⱼₖ D³φₗₘₙ</span>
-        <span class="n">t_s3s3</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s1">'ijk,lmn,il,jm,kn'</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">phase_d3</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">phase_d3</span><span class="p">,</span> <span class="n">h_inv</span><span class="p">,</span> <span class="n">h_inv</span><span class="p">,</span> <span class="n">h_inv</span><span class="p">)</span>
+        <span class="c1"># 3. Quartic anharmonicity: (H^-1 (x) H^-1) : D4</span>
+        <span class="n">t_s4</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s1">'ijkl,ij,kl-&gt;'</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">phase_d4</span><span class="p">,</span> <span class="n">h_inv</span><span class="p">,</span> <span class="n">h_inv</span><span class="p">)</span>
 
-        <span class="c1"># Combine correction terms (all real for real-valued a and φ).</span>
-        <span class="n">correction_factor</span> <span class="o">=</span> <span class="n">term_lap_a</span> <span class="o">-</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">t_as3</span> <span class="o">-</span> <span class="mf">0.125</span> <span class="o">*</span> <span class="n">t_s4</span> <span class="o">+</span> <span class="p">(</span><span class="mf">5.0</span> <span class="o">/</span> <span class="mf">24.0</span><span class="p">)</span> <span class="o">*</span> <span class="n">t_s3s3</span>
-        <span class="n">correction_val</span> <span class="o">=</span> <span class="n">term0</span> <span class="o">*</span> <span class="n">inv_lam</span> <span class="o">*</span> <span class="n">correction_factor</span>
+        <span class="c1"># 4. The two distinct cubic contractions (equal only in 1D, where 1/8 + 1/12 = 5/24)</span>
+        <span class="n">dumbbell</span> <span class="o">=</span> <span class="n">V</span> <span class="o">@</span> <span class="n">h_inv</span> <span class="o">@</span> <span class="n">V</span>
+        <span class="n">theta</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s1">'ijk,lmn,il,jm,kn-&gt;'</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">phase_d3</span><span class="p">,</span> <span class="n">cp</span><span class="o">.</span><span class="n">phase_d3</span><span class="p">,</span> <span class="n">h_inv</span><span class="p">,</span> <span class="n">h_inv</span><span class="p">,</span> <span class="n">h_inv</span><span class="p">)</span>
+
+        <span class="c1"># Only the phase-anharmonicity terms carry a factor a(x_c); the amplitude</span>
+        <span class="c1"># derivative terms must not be multiplied by it again.</span>
+        <span class="n">correction_factor</span> <span class="o">=</span> <span class="n">term_lap_a</span> <span class="o">+</span> <span class="n">term_mix</span> <span class="o">+</span> <span class="n">cp</span><span class="o">.</span><span class="n">amplitude_value</span> <span class="o">*</span> <span class="p">(</span>
+            <span class="o">-</span><span class="n">t_s4</span> <span class="o">/</span> <span class="mf">8.0</span> <span class="o">+</span> <span class="n">dumbbell</span> <span class="o">/</span> <span class="mf">8.0</span> <span class="o">+</span> <span class="n">theta</span> <span class="o">/</span> <span class="mf">12.0</span><span class="p">)</span>
+        <span class="n">correction_val</span> <span class="o">=</span> <span class="n">base</span> <span class="o">*</span> <span class="n">inv_lam</span> <span class="o">*</span> <span class="n">correction_factor</span>
 
         <span class="n">total_value</span> <span class="o">=</span> <span class="n">term0</span> <span class="o">+</span> <span class="n">correction_val</span>
 
         <span class="k">return</span> <span class="n">AsymptoticContribution</span><span class="p">(</span>
-            <span class="n">leading_term</span><span class="o">=</span><span class="nb">complex</span><span class="p">(</span><span class="n">term0</span><span class="p">),</span>
-            <span class="n">correction_term</span><span class="o">=</span><span class="nb">complex</span><span class="p">(</span><span class="n">correction_val</span><span class="p">),</span>
-            <span class="n">total_value</span><span class="o">=</span><span class="nb">complex</span><span class="p">(</span><span class="n">total_value</span><span class="p">),</span>
+            <span class="n">leading_term</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">term0</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">complex</span><span class="p">)[()],</span>      <span class="c1"># scalar or array,</span>
+            <span class="n">correction_term</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">correction_val</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">complex</span><span class="p">)[()],</span>  <span class="c1"># like lam</span>
+            <span class="n">total_value</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">total_value</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">complex</span><span class="p">)[()],</span>
             <span class="n">point</span><span class="o">=</span><span class="n">cp</span><span class="p">,</span>
             <span class="n">order_leading</span><span class="o">=</span><span class="n">n</span> <span class="o">/</span> <span class="mf">2.0</span><span class="p">,</span>
             <span class="n">method</span><span class="o">=</span><span class="n">IntegralMethod</span><span class="o">.</span><span class="n">LAPLACE</span><span class="p">,</span>
@@ -1694,8 +1741,9 @@
 <span class="sd">        ----------</span>
 <span class="sd">        cp : CriticalPoint</span>
 <span class="sd">            Critical/saddle point from Analyzer.analyze_point().</span>
-<span class="sd">        lam : float</span>
-<span class="sd">            Large asymptotic parameter λ &gt; 0.</span>
+<span class="sd">        lam : float or ndarray</span>
+<span class="sd">            Large asymptotic parameter λ &gt; 0.  Pass an array to evaluate many</span>
+<span class="sd">            values in one vectorised call; the returned terms have its shape.</span>
 
 <span class="sd">        Returns</span>
 <span class="sd">        -------</span>
@@ -1960,7 +2008,7 @@
             <span class="k">if</span> <span class="n">method</span> <span class="o">==</span> <span class="n">IntegralMethod</span><span class="o">.</span><span class="n">STATIONARY_PHASE</span><span class="p">:</span>
                 <span class="n">display</span> <span class="o">=</span> <span class="s1">'real'</span>
             <span class="k">elif</span> <span class="n">method</span> <span class="o">==</span> <span class="n">IntegralMethod</span><span class="o">.</span><span class="n">LAPLACE</span><span class="p">:</span>
-                <span class="n">display</span> <span class="o">=</span> <span class="s1">'imag'</span>
+                <span class="n">display</span> <span class="o">=</span> <span class="s1">'real'</span>           <span class="c1"># phase_expr holds the real potential psi</span>
             <span class="k">else</span><span class="p">:</span>                          <span class="c1"># SADDLE_POINT or unknown</span>
                 <span class="n">display</span> <span class="o">=</span> <span class="s1">'both'</span>
 
@@ -2056,7 +2104,10 @@
         <span class="n">method</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">analyzer</span><span class="o">.</span><span class="n">method</span>
 
         <span class="c1"># Full complex integrand  f = a · exp(iλφ)</span>
-        <span class="n">f</span> <span class="o">=</span> <span class="n">amp_val</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="mi">1</span><span class="n">j</span> <span class="o">*</span> <span class="n">lam_value</span> <span class="o">*</span> <span class="n">phi_val</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">method</span> <span class="o">==</span> <span class="n">IntegralMethod</span><span class="o">.</span><span class="n">LAPLACE</span><span class="p">:</span>
+            <span class="n">f</span> <span class="o">=</span> <span class="n">amp_val</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="o">-</span><span class="n">lam_value</span> <span class="o">*</span> <span class="n">phi_val</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">f</span> <span class="o">=</span> <span class="n">amp_val</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">exp</span><span class="p">(</span><span class="mi">1</span><span class="n">j</span> <span class="o">*</span> <span class="n">lam_value</span> <span class="o">*</span> <span class="n">phi_val</span><span class="p">)</span>
         <span class="n">re_f</span>  <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">real</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
         <span class="n">abs_f</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
 
@@ -2160,20 +2211,14 @@
         <span class="n">evaluator</span> <span class="o">=</span> <span class="n">AsymptoticEvaluator</span><span class="p">()</span>
         <span class="n">lams</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">logspace</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">log10</span><span class="p">(</span><span class="n">lambda_start</span><span class="p">),</span> <span class="n">np</span><span class="o">.</span><span class="n">log10</span><span class="p">(</span><span class="n">lambda_end</span><span class="p">),</span> <span class="n">num_points</span><span class="p">)</span>
 
-        <span class="n">abs_leading</span>    <span class="o">=</span> <span class="p">[]</span>
-        <span class="n">abs_correction</span> <span class="o">=</span> <span class="p">[]</span>
-
-        <span class="k">for</span> <span class="n">lam</span> <span class="ow">in</span> <span class="n">lams</span><span class="p">:</span>
-            <span class="k">with</span> <span class="n">warnings</span><span class="o">.</span><span class="n">catch_warnings</span><span class="p">():</span>
-                <span class="c1"># Suppress the Picard-Lefschetz warning during the sweep;</span>
-                <span class="c1"># it has already been emitted when the saddle was found.</span>
-                <span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s1">'ignore'</span><span class="p">,</span> <span class="ne">RuntimeWarning</span><span class="p">)</span>
-                <span class="n">res</span> <span class="o">=</span> <span class="n">evaluator</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">cp</span><span class="p">,</span> <span class="n">lam</span><span class="p">)</span>
-            <span class="n">abs_leading</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">leading_term</span><span class="p">))</span>
-            <span class="n">abs_correction</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">correction_term</span><span class="p">))</span>
-
-        <span class="n">abs_leading</span>    <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">abs_leading</span><span class="p">)</span>
-        <span class="n">abs_correction</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">abs_correction</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">warnings</span><span class="o">.</span><span class="n">catch_warnings</span><span class="p">():</span>
+            <span class="c1"># Suppress the Picard-Lefschetz warning during the sweep;</span>
+            <span class="c1"># it has already been emitted when the saddle was found.</span>
+            <span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s1">'ignore'</span><span class="p">,</span> <span class="ne">RuntimeWarning</span><span class="p">)</span>
+            <span class="n">res</span> <span class="o">=</span> <span class="n">evaluator</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">cp</span><span class="p">,</span> <span class="n">lams</span><span class="p">)</span>
+        <span class="c1"># broadcast_to: degenerate cases return a scalar zero</span>
+        <span class="n">abs_leading</span>    <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">broadcast_to</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">leading_term</span><span class="p">,</span> <span class="n">lams</span><span class="o">.</span><span class="n">shape</span><span class="p">))</span>
+        <span class="n">abs_correction</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">broadcast_to</span><span class="p">(</span><span class="n">res</span><span class="o">.</span><span class="n">correction_term</span><span class="p">,</span> <span class="n">lams</span><span class="o">.</span><span class="n">shape</span><span class="p">))</span>
 
         <span class="c1"># Theoretical decay exponent (negative slope on log-log)</span>
         <span class="n">dim</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">cp</span><span class="o">.</span><span class="n">position</span><span class="p">)</span>
@@ -2382,19 +2427,22 @@
 
     <span class="c1"># ------------------------------------------------------------------</span>
     <span class="c1"># 1. Evaluate all contributions over the λ grid</span>
-    <span class="c1">#    results[j][k] = AsymptoticContribution for point j at lambda_values[k]</span>
+    <span class="c1">#    results[j] = AsymptoticContribution of point j (array-valued terms)</span>
     <span class="c1"># ------------------------------------------------------------------</span>
     <span class="n">results</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">cp</span> <span class="ow">in</span> <span class="n">critical_points</span><span class="p">:</span>
-        <span class="n">row</span> <span class="o">=</span> <span class="p">[]</span>
-        <span class="k">for</span> <span class="n">lam</span> <span class="ow">in</span> <span class="n">lambda_values</span><span class="p">:</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="k">with</span> <span class="n">warnings</span><span class="o">.</span><span class="n">catch_warnings</span><span class="p">():</span>
-                    <span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s2">"ignore"</span><span class="p">,</span> <span class="ne">RuntimeWarning</span><span class="p">)</span>
-                    <span class="n">row</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">evaluator</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">cp</span><span class="p">,</span> <span class="n">lam</span><span class="p">))</span>
-            <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
-                <span class="n">row</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="kc">None</span><span class="p">)</span>
-        <span class="n">results</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="k">with</span> <span class="n">warnings</span><span class="o">.</span><span class="n">catch_warnings</span><span class="p">():</span>
+                <span class="n">warnings</span><span class="o">.</span><span class="n">simplefilter</span><span class="p">(</span><span class="s2">"ignore"</span><span class="p">,</span> <span class="ne">RuntimeWarning</span><span class="p">)</span>
+                <span class="n">res</span> <span class="o">=</span> <span class="n">evaluator</span><span class="o">.</span><span class="n">evaluate</span><span class="p">(</span><span class="n">cp</span><span class="p">,</span> <span class="n">lambda_values</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
+            <span class="n">res</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">results</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">res</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_values</span><span class="p">(</span><span class="n">res</span><span class="p">,</span> <span class="n">name</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">res</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">full</span><span class="p">(</span><span class="n">lambda_values</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">complex</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">np</span><span class="o">.</span><span class="n">broadcast_to</span><span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">res</span><span class="p">,</span> <span class="n">name</span><span class="p">),</span> <span class="n">lambda_values</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>
 
     <span class="c1"># ------------------------------------------------------------------</span>
     <span class="c1"># 2. Build figure layout</span>
@@ -2429,18 +2477,15 @@
     <span class="c1"># ------------------------------------------------------------------</span>
     <span class="n">reference_plotted</span> <span class="o">=</span> <span class="kc">False</span>
     <span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="p">(</span><span class="n">cp</span><span class="p">,</span> <span class="n">row</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">critical_points</span><span class="p">,</span> <span class="n">results</span><span class="p">)):</span>
-        <span class="n">lead_vals</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span>
-            <span class="nb">abs</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">leading_term</span><span class="p">)</span> <span class="k">if</span> <span class="n">r</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">row</span>
-        <span class="p">])</span>
+        <span class="n">lead_vals</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">_values</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="s1">'leading_term'</span><span class="p">))</span>
         <span class="n">ax_lead</span><span class="o">.</span><span class="n">loglog</span><span class="p">(</span><span class="n">lambda_values</span><span class="p">,</span> <span class="n">lead_vals</span><span class="p">,</span>
                        <span class="n">color</span><span class="o">=</span><span class="n">colors</span><span class="p">[</span><span class="n">j</span><span class="p">],</span> <span class="n">linewidth</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span> <span class="n">marker</span><span class="o">=</span><span class="s2">"o"</span><span class="p">,</span>
                        <span class="n">markersize</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">_cp_label</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">cp</span><span class="p">))</span>
 
         <span class="c1"># Overlay one theoretical reference line (from the first valid result)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">reference_plotted</span><span class="p">:</span>
-            <span class="n">valid_rows</span> <span class="o">=</span> <span class="p">[</span><span class="n">r</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">row</span> <span class="k">if</span> <span class="n">r</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">]</span>
-            <span class="k">if</span> <span class="n">valid_rows</span><span class="p">:</span>
-                <span class="n">p</span> <span class="o">=</span> <span class="n">valid_rows</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">order_leading</span>
+            <span class="k">if</span> <span class="n">row</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">p</span> <span class="o">=</span> <span class="n">row</span><span class="o">.</span><span class="n">order_leading</span>
                 <span class="n">ref</span> <span class="o">=</span> <span class="n">lead_vals</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">lead_vals</span><span class="p">)]</span>
                 <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">ref</span><span class="p">):</span>
                     <span class="n">idx0</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">lead_vals</span><span class="p">))[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span>
@@ -2463,13 +2508,9 @@
     <span class="k">if</span> <span class="n">show_correction</span> <span class="ow">and</span> <span class="n">ax_corr</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">any_correction</span> <span class="o">=</span> <span class="kc">False</span>
         <span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="p">(</span><span class="n">cp</span><span class="p">,</span> <span class="n">row</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">critical_points</span><span class="p">,</span> <span class="n">results</span><span class="p">)):</span>
-            <span class="n">corr_vals</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span>
-                <span class="nb">abs</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">correction_term</span><span class="p">)</span> <span class="k">if</span> <span class="n">r</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">row</span>
-            <span class="p">])</span>
+            <span class="n">corr_vals</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">_values</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="s1">'correction_term'</span><span class="p">))</span>
             <span class="c1"># Check whether correction is non-trivially zero</span>
-            <span class="n">lead_vals</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span>
-                <span class="nb">abs</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">leading_term</span><span class="p">)</span> <span class="k">if</span> <span class="n">r</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">np</span><span class="o">.</span><span class="n">nan</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">row</span>
-            <span class="p">])</span>
+            <span class="n">lead_vals</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">_values</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="s1">'leading_term'</span><span class="p">))</span>
             <span class="n">finite_corr</span> <span class="o">=</span> <span class="n">corr_vals</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">corr_vals</span><span class="p">)]</span>
             <span class="n">finite_lead</span> <span class="o">=</span> <span class="n">lead_vals</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">lead_vals</span><span class="p">)]</span>
             <span class="n">threshold</span> <span class="o">=</span> <span class="p">(</span><span class="mf">1e-14</span> <span class="o">*</span> <span class="n">np</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">finite_lead</span><span class="p">)</span>
@@ -2482,10 +2523,13 @@
                                <span class="n">label</span><span class="o">=</span><span class="n">_cp_label</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">cp</span><span class="p">))</span>
                 <span class="n">any_correction</span> <span class="o">=</span> <span class="kc">True</span>
             <span class="k">else</span><span class="p">:</span>
-                <span class="c1"># Degenerate singularity — correction not computed</span>
+                <span class="c1"># Morse: computed and equal to zero.  Degenerate: not computed.</span>
+                <span class="n">note</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"  [correction = 0]"</span>
+                        <span class="k">if</span> <span class="n">cp</span><span class="o">.</span><span class="n">singularity_type</span> <span class="o">==</span> <span class="n">SingularityType</span><span class="o">.</span><span class="n">MORSE</span>
+                        <span class="k">else</span> <span class="s2">"  [correction N/A]"</span><span class="p">)</span>
                 <span class="n">ax_corr</span><span class="o">.</span><span class="n">plot</span><span class="p">([],</span> <span class="p">[],</span>
                              <span class="n">color</span><span class="o">=</span><span class="n">colors</span><span class="p">[</span><span class="n">j</span><span class="p">],</span> <span class="n">linestyle</span><span class="o">=</span><span class="s2">"--"</span><span class="p">,</span>
-                             <span class="n">label</span><span class="o">=</span><span class="n">_cp_label</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">cp</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"  [correction N/A]"</span><span class="p">)</span>
+                             <span class="n">label</span><span class="o">=</span><span class="n">_cp_label</span><span class="p">(</span><span class="n">j</span><span class="p">,</span> <span class="n">cp</span><span class="p">)</span> <span class="o">+</span> <span class="n">note</span><span class="p">)</span>
 
         <span class="n">ax_corr</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="sa">r</span><span class="s2">"$\lambda$"</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">12</span><span class="p">)</span>
         <span class="n">ax_corr</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="sa">r</span><span class="s2">"$|I_1^{(j)}(\lambda)|$"</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">12</span><span class="p">)</span>
@@ -2495,7 +2539,7 @@
         <span class="n">ax_corr</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="n">which</span><span class="o">=</span><span class="s2">"both"</span><span class="p">,</span> <span class="n">ls</span><span class="o">=</span><span class="s2">":"</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">any_correction</span><span class="p">:</span>
             <span class="n">ax_corr</span><span class="o">.</span><span class="n">text</span><span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span>
-                         <span class="s2">"No correction terms available</span><span class="se">\n</span><span class="s2">(degenerate singularities)"</span><span class="p">,</span>
+                         <span class="s2">"No non-zero correction terms to plot"</span><span class="p">,</span>
                          <span class="n">transform</span><span class="o">=</span><span class="n">ax_corr</span><span class="o">.</span><span class="n">transAxes</span><span class="p">,</span>
                          <span class="n">ha</span><span class="o">=</span><span class="s2">"center"</span><span class="p">,</span> <span class="n">va</span><span class="o">=</span><span class="s2">"center"</span><span class="p">,</span> <span class="n">fontsize</span><span class="o">=</span><span class="mi">11</span><span class="p">,</span>
                          <span class="n">bbox</span><span class="o">=</span><span class="nb">dict</span><span class="p">(</span><span class="n">boxstyle</span><span class="o">=</span><span class="s2">"round"</span><span class="p">,</span> <span class="n">facecolor</span><span class="o">=</span><span class="s2">"lightyellow"</span><span class="p">,</span>
@@ -2509,10 +2553,9 @@
         <span class="n">incoherent</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">lambda_values</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span>
 
         <span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="n">row</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">results</span><span class="p">):</span>
-            <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">r</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">row</span><span class="p">):</span>
-                <span class="k">if</span> <span class="n">r</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                    <span class="n">coherent</span><span class="p">[</span><span class="n">k</span><span class="p">]</span>   <span class="o">+=</span> <span class="n">r</span><span class="o">.</span><span class="n">total_value</span>
-                    <span class="n">incoherent</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">+=</span> <span class="nb">abs</span><span class="p">(</span><span class="n">r</span><span class="o">.</span><span class="n">total_value</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">row</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">coherent</span>   <span class="o">+=</span> <span class="n">_values</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="s1">'total_value'</span><span class="p">)</span>
+                <span class="n">incoherent</span> <span class="o">+=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">_values</span><span class="p">(</span><span class="n">row</span><span class="p">,</span> <span class="s1">'total_value'</span><span class="p">))</span>
 
         <span class="n">ax_sum</span><span class="o">.</span><span class="n">loglog</span><span class="p">(</span><span class="n">lambda_values</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">coherent</span><span class="p">),</span>
                       <span class="s2">"b-"</span><span class="p">,</span> <span class="n">linewidth</span><span class="o">=</span><span class="mf">2.5</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="sa">r</span><span class="s2">"Coherent sum $|\sum_j I^{(j)}|$"</span><span class="p">)</span>
@@ -2601,7 +2644,7 @@
     <span class="n">amp_real</span> <span class="o">=</span> <span class="mi">1</span> <span class="o">+</span> <span class="n">x</span><span class="o">**</span><span class="mi">2</span>
 
     <span class="n">analyzer_sp</span> <span class="o">=</span> <span class="n">Analyzer</span><span class="p">(</span><span class="n">phi_real</span><span class="p">,</span> <span class="n">amp_real</span><span class="p">,</span> <span class="p">[</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">])</span>
-    <span class="n">pts_sp</span> <span class="o">=</span> <span class="n">analyzer_find_critical_points</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">])])</span>
+    <span class="n">pts_sp</span> <span class="o">=</span> <span class="n">analyzer_sp</span><span class="o">.</span><span class="n">find_critical_points</span><span class="p">([</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mf">0.</span><span class="p">,</span> <span class="mf">0.</span><span class="p">])])</span>
     <span class="n">print_report</span><span class="p">(</span><span class="s2">"Case 1 — φ real (AUTO → STATIONARY_PHASE)"</span><span class="p">,</span> <span class="n">pts_sp</span><span class="p">,</span> <span class="n">analyzer_sp</span><span class="p">)</span>
 
     <span class="c1"># =========================================================================</span>
@@ -2642,11 +2685,11 @@
 
     <span class="c1"># Case 1: STATIONARY_PHASE</span>
     <span class="k">if</span> <span class="n">pts_sp</span><span class="p">:</span>
-        <span class="n">cp_sp</span> <span class="o">=</span> <span class="n">analyzer_analyze_point</span><span class="p">(</span><span class="n">pts_sp</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+        <span class="n">cp_sp</span> <span class="o">=</span> <span class="n">analyzer_sp</span><span class="o">.</span><span class="n">analyze_point</span><span class="p">(</span><span class="n">pts_sp</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
         <span class="n">viz_sp</span> <span class="o">=</span> <span class="n">AsymptoticVisualizer</span><span class="p">(</span><span class="n">analyzer_sp</span><span class="p">)</span>
-        <span class="n">viz_plot_phase_landscape</span><span class="p">([</span><span class="n">cp_sp</span><span class="p">],</span> <span class="n">bounds</span><span class="o">=</span><span class="n">bounds2d</span><span class="p">)</span>
-        <span class="n">viz_plot_integrand</span><span class="p">(</span><span class="n">lam_value</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">bounds</span><span class="o">=</span><span class="n">bounds2d</span><span class="p">)</span>
-        <span class="n">viz_plot_asymptotic_convergence</span><span class="p">(</span><span class="n">cp_sp</span><span class="p">)</span>
+        <span class="n">viz_sp</span><span class="o">.</span><span class="n">plot_phase_landscape</span><span class="p">([</span><span class="n">cp_sp</span><span class="p">],</span> <span class="n">bounds</span><span class="o">=</span><span class="n">bounds2d</span><span class="p">)</span>
+        <span class="n">viz_sp</span><span class="o">.</span><span class="n">plot_integrand</span><span class="p">(</span><span class="n">lam_value</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">bounds</span><span class="o">=</span><span class="n">bounds2d</span><span class="p">)</span>
+        <span class="n">viz_sp</span><span class="o">.</span><span class="n">plot_asymptotic_convergence</span><span class="p">(</span><span class="n">cp_sp</span><span class="p">)</span>
 
     <span class="c1"># Case 2: LAPLACE</span>
     <span class="k">if</span> <span class="n">pts_lap</span><span class="p">:</span>

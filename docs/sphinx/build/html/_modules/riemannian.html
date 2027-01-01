@@ -218,17 +218,15 @@
 <span class="sd">    * ``hodge_star(metric, form_degree)`` — symbolic Hodge star on 0-, 1-,</span>
 <span class="sd">      and 2-forms.</span>
 <span class="sd">    * ``de_rham_laplacian(metric, form_degree)`` — symbolic de Rham-Hodge</span>
-<span class="sd">      Laplacian Delta = d delta + delta d on 0- and 1-forms, including the</span>
-<span class="sd">      Weitzenbock curvature correction K*id for 1-forms; returns a dict with</span>
+<span class="sd">      Laplacian Delta = -(d delta + delta d) on 1-forms; returns a dict with</span>
 <span class="sd">      the principal symbol, subprincipal symbol, Weitzenbock term, and a</span>
 <span class="sd">      callable ``'action'`` that applies the operator symbolically.</span>
 <span class="sd">    * ``hodge_decomposition(metric, omega, domain, form_degree)`` — numerical</span>
 <span class="sd">      Hodge-Helmholtz decomposition of a 1-form or 2-form into exact,</span>
 <span class="sd">      co-exact, and harmonic parts on a rectangular domain.  The exact</span>
 <span class="sd">      potential phi is solved with homogeneous Dirichlet BC (phi = 0 on dOmega)</span>
-<span class="sd">      and the co-exact potential psi with Neumann-pinned BC (d_n psi = 0 on</span>
-<span class="sd">      dOmega, gauge fixed at one interior node).  The harmonic residual</span>
-<span class="sd">      captures the de Rham cohomology class of the input form.</span>
+<span class="sd">      and the co-exact potential psi also with Dirichlet BC.  The harmonic part</span>
+<span class="sd">      is the residual.  A rectangle has no cohomology in degree 1 or 2.</span>
 <span class="sd">    * ``visualize_hodge_decomposition(decomp)`` — vector-field or scalar-field</span>
 <span class="sd">      plot of the three Hodge components with a metric-weighted energy bar</span>
 <span class="sd">      chart.</span>
@@ -236,8 +234,8 @@
 <span class="sd">``RiemannianGrid`` class</span>
 <span class="sd">    Helper assembled once from a ``Metric`` and a rectangular domain.  Caches</span>
 <span class="sd">    the N^2 x N^2 sparse FEM matrix for Delta_0 (scalar Laplace-Beltrami) and</span>
-<span class="sd">    the 2N^2 x 2N^2 block matrix for Delta_1 (de Rham Laplacian on 1-forms</span>
-<span class="sd">    with Weitzenbock correction K*id).  Exposes two public solvers:</span>
+<span class="sd">    the 2N^2 x 2N^2 block matrix for Delta_1 (de Rham Laplacian on 1-forms,</span>
+<span class="sd">    including the coupling between components).  Exposes two public solvers:</span>
 
 <span class="sd">    * ``solve_poisson_dirichlet(rhs)`` — Delta_0 u = f with u = 0 on dOmega.</span>
 <span class="sd">    * ``solve_poisson_neumann(rhs)`` — Delta_0 u = f with d_n u = 0 on dOmega;</span>
@@ -323,13 +321,9 @@
 <span class="sd">operator.</span>
 
 <span class="sd">The **de Rham Laplacian** Delta = d delta + delta d on k-forms coincides with</span>
-<span class="sd">the Laplace-Beltrami operator on 0-forms and satisfies the **Weitzenbock</span>
-<span class="sd">identity** on 1-forms in 2D:</span>
-
-<span class="sd">    Delta alpha = nabla* nabla alpha + K * alpha,</span>
-
-<span class="sd">where nabla* nabla is the rough (connection) Laplacian acting component-wise</span>
-<span class="sd">and K is the Gaussian curvature.</span>
+<span class="sd">the Laplace-Beltrami operator on 0-forms, up to sign.  The code uses</span>
+<span class="sd">Delta = -(d delta + delta d), the negative operator.  On 1-forms it couples</span>
+<span class="sd">the components through the Christoffel symbols.</span>
 
 <span class="sd">The **Hodge decomposition** of a differential form on a compact domain Omega</span>
 <span class="sd">in 2D is as follows:</span>
@@ -371,6 +365,8 @@
 <span class="sd">"""</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">imports</span><span class="w"> </span><span class="kn">import</span> <span class="o">*</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">scipy.sparse</span><span class="w"> </span><span class="kn">import</span> <span class="n">kron</span> <span class="k">as</span> <span class="n">sparse_kron</span><span class="p">,</span> <span class="n">csr_matrix</span><span class="p">,</span> <span class="n">diags</span><span class="p">,</span> <span class="n">eye</span> <span class="k">as</span> <span class="n">sparse_eye</span><span class="p">,</span> <span class="n">bmat</span> <span class="k">as</span> <span class="n">sparse_bmat</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sympy</span><span class="w"> </span><span class="kn">import</span> <span class="n">Function</span><span class="p">,</span> <span class="n">Dummy</span><span class="p">,</span> <span class="n">Derivative</span><span class="p">,</span> <span class="n">sympify</span><span class="p">,</span> <span class="n">diff</span><span class="p">,</span> <span class="n">simplify</span><span class="p">,</span> <span class="n">lambdify</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">symplectic</span><span class="w"> </span><span class="kn">import</span> <span class="n">hamiltonian_flow</span> <span class="k">as</span> <span class="n">symp_hamiltonian_flow</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">scipy.sparse.linalg</span><span class="w"> </span><span class="kn">import</span> <span class="n">eigsh</span>  <span class="c1"># generalized eigenvalue solver, spectral geometry</span>
 
@@ -3897,6 +3893,33 @@
 <span class="c1"># =============================================================================</span>
 <span class="c1"># Option A — full symbolic de Rham Laplacian</span>
 <span class="c1"># =============================================================================</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_hodge_laplacian_1form_expr</span><span class="p">(</span><span class="n">metric</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Components of -(dδ + δd)α for α = a dx + b dy, valid in any 2D coordinates.</span>
+<span class="sd">    Also returns the component-wise scalar Laplacian of a and b.</span>
+<span class="sd">    Only det(g) is used (no square root), so no Abs() appears.</span>
+<span class="sd">    """</span>
+    <span class="n">q</span> <span class="o">=</span> <span class="n">metric</span><span class="o">.</span><span class="n">coords</span>
+    <span class="n">g</span> <span class="o">=</span> <span class="n">metric</span><span class="o">.</span><span class="n">g_matrix</span>
+    <span class="n">G</span> <span class="o">=</span> <span class="n">g</span><span class="o">.</span><span class="n">inv</span><span class="p">()</span>
+    <span class="n">det</span> <span class="o">=</span> <span class="n">g</span><span class="o">.</span><span class="n">det</span><span class="p">()</span>
+    <span class="n">L</span> <span class="o">=</span> <span class="p">[</span><span class="n">diff</span><span class="p">(</span><span class="n">det</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">det</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">q</span><span class="p">]</span>        <span class="c1"># d(log sqrt(det g))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">div</span><span class="p">(</span><span class="n">v</span><span class="p">):</span>
+        <span class="k">return</span> <span class="nb">sum</span><span class="p">(</span><span class="n">diff</span><span class="p">(</span><span class="n">v</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">q</span><span class="p">[</span><span class="n">i</span><span class="p">])</span> <span class="o">+</span> <span class="n">L</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">*</span> <span class="n">v</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">raise_index</span><span class="p">(</span><span class="n">v</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">G</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">v</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">G</span><span class="p">[</span><span class="n">i</span><span class="p">,</span> <span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">v</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">)]</span>
+
+    <span class="n">d</span> <span class="o">=</span> <span class="n">div</span><span class="p">(</span><span class="n">raise_index</span><span class="p">((</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)))</span>
+    <span class="n">c</span> <span class="o">=</span> <span class="n">diff</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">q</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">-</span> <span class="n">diff</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">q</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+    <span class="n">m</span> <span class="o">=</span> <span class="p">[</span><span class="n">diff</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">q</span><span class="p">[</span><span class="n">i</span><span class="p">])</span> <span class="o">-</span> <span class="n">L</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">*</span> <span class="n">c</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">)]</span>
+    <span class="n">up</span> <span class="o">=</span> <span class="n">raise_index</span><span class="p">(</span><span class="n">m</span><span class="p">)</span>
+    <span class="n">full</span> <span class="o">=</span> <span class="p">(</span><span class="n">diff</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">q</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">-</span> <span class="n">up</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">diff</span><span class="p">(</span><span class="n">d</span><span class="p">,</span> <span class="n">q</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="o">+</span> <span class="n">up</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+    <span class="n">scalar</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">div</span><span class="p">(</span><span class="n">raise_index</span><span class="p">([</span><span class="n">diff</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">q</span><span class="p">]))</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">))</span>
+    <span class="k">return</span> <span class="n">full</span><span class="p">,</span> <span class="n">scalar</span>
+
+
 <div class="viewcode-block" id="de_rham_laplacian">
 <a class="viewcode-back" href="../riemannian.html#riemannian.de_rham_laplacian">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">de_rham_laplacian</span><span class="p">(</span><span class="n">metric</span><span class="p">,</span> <span class="n">form_degree</span><span class="p">):</span>
@@ -3907,16 +3930,9 @@
 <span class="sd">    For ``form_degree=0`` the result is identical to</span>
 <span class="sd">    :meth:`Metric.laplace_beltrami_symbol`.</span>
 
-<span class="sd">    For ``form_degree=1`` the **Weitzenböck identity**</span>
-
-<span class="sd">        Δα = ∇*∇α + Ric(α♯)♭</span>
-
-<span class="sd">    is used.  In 2D the Ricci endomorphism on 1-forms is simply K·id</span>
-<span class="sd">    (multiplication by the Gaussian curvature), so</span>
-
-<span class="sd">        (Δα)ᵢ = (∇*∇α)ᵢ + K αᵢ ,</span>
-
-<span class="sd">    where (∇*∇α)ᵢ is the component-wise rough Laplacian.</span>
+<span class="sd">    For ``form_degree=1`` the operator is computed as -(dδ + δd)α, so that</span>
+<span class="sd">    its sign matches the Laplace-Beltrami operator.  The 'weitzenbock' key</span>
+<span class="sd">    holds the Gaussian curvature K.</span>
 
 <span class="sd">    For ``form_degree=2`` the operator is obtained from the scalar</span>
 <span class="sd">    Laplace–Beltrami via the Hodge star:</span>
@@ -4023,27 +4039,13 @@
 
         <span class="k">def</span><span class="w"> </span><span class="nf">_action_1</span><span class="p">(</span><span class="n">alpha</span><span class="p">):</span>
 <span class="w">            </span><span class="sd">"""</span>
-<span class="sd">            Apply the de Rham Laplacian Δ to a 1‑form α.</span>
+<span class="sd">            Apply Δ = -(dδ + δd) to the 1-form α = (α₀, α₁).</span>
 
-<span class="sd">            Uses the Weitzenböck identity Δα = ∇*∇α + K·α, where K is the</span>
-<span class="sd">            Gaussian curvature and ∇*∇ is the rough (connection) Laplacian</span>
-<span class="sd">            acting component‑wise (each component is processed by the scalar</span>
-<span class="sd">            Laplace–Beltrami operator).</span>
-
-<span class="sd">            Parameters</span>
-<span class="sd">            ----------</span>
-<span class="sd">            alpha : tuple of two sympy.Expr</span>
-<span class="sd">                Covariant components (α₀, α₁) of the 1‑form.</span>
-
-<span class="sd">            Returns</span>
-<span class="sd">            -------</span>
-<span class="sd">            tuple of two sympy.Expr</span>
-<span class="sd">                Covariant components ((Δα)₀, (Δα)₁) of the resulting 1‑form.</span>
+<span class="sd">            This sign makes the principal part agree with the (negative)</span>
+<span class="sd">            Laplace-Beltrami operator.  Returns the covariant components.</span>
 <span class="sd">            """</span>
-            <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span>
-                <span class="n">simplify</span><span class="p">(</span><span class="n">_scalar_laplacian</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="o">+</span> <span class="n">K</span> <span class="o">*</span> <span class="n">a</span><span class="p">)</span>
-                <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">alpha</span>
-            <span class="p">)</span>
+            <span class="n">full</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">_hodge_laplacian_1form_expr</span><span class="p">(</span><span class="n">metric</span><span class="p">,</span> <span class="o">*</span><span class="nb">map</span><span class="p">(</span><span class="n">sympify</span><span class="p">,</span> <span class="n">alpha</span><span class="p">))</span>
+            <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">simplify</span><span class="p">(</span><span class="n">c</span><span class="p">)</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">full</span><span class="p">)</span>
 
         <span class="k">return</span> <span class="p">{</span>
             <span class="s1">'principal'</span><span class="p">:</span>    <span class="n">simplify</span><span class="p">(</span><span class="n">principal</span><span class="p">),</span>
@@ -4458,47 +4460,60 @@
         <span class="k">for</span> <span class="n">data</span><span class="p">,</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">stencil_diags</span><span class="p">:</span>
             <span class="n">A</span><span class="o">.</span><span class="n">setdiag</span><span class="p">(</span><span class="n">data</span><span class="p">,</span> <span class="n">k</span><span class="p">)</span>
     
-        <span class="n">cross</span> <span class="o">=</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">sqrt_det</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">g_inv01</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">4</span> <span class="o">*</span> <span class="n">dx</span> <span class="o">*</span> <span class="n">dy</span><span class="p">)</span>
-        <span class="k">for</span> <span class="n">di</span><span class="p">,</span> <span class="n">dj</span> <span class="ow">in</span> <span class="p">[(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">)]:</span>
-            <span class="n">ri</span>   <span class="o">=</span> <span class="nb">slice</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">N</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="k">if</span> <span class="n">di</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="nb">slice</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">N</span><span class="p">)</span>
-            <span class="n">rj</span>   <span class="o">=</span> <span class="nb">slice</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">N</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="k">if</span> <span class="n">dj</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="nb">slice</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">N</span><span class="p">)</span>
-            <span class="n">mask</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">N</span><span class="p">,</span> <span class="n">N</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">bool</span><span class="p">)</span>
-            <span class="n">mask</span><span class="p">[</span><span class="n">ri</span><span class="p">,</span> <span class="n">rj</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span>
-            <span class="n">idx</span>  <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_src</span><span class="p">[</span><span class="n">mask</span><span class="p">]</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span>
-            <span class="n">A</span><span class="p">[</span><span class="n">idx</span><span class="p">,</span> <span class="n">idx</span> <span class="o">+</span> <span class="n">di</span> <span class="o">*</span> <span class="n">N</span> <span class="o">+</span> <span class="n">dj</span><span class="p">]</span> <span class="o">+=</span> <span class="p">(</span><span class="n">di</span> <span class="o">*</span> <span class="n">dj</span><span class="p">)</span> <span class="o">*</span> <span class="n">cross</span><span class="p">[</span><span class="n">mask</span><span class="p">]</span><span class="o">.</span><span class="n">flatten</span><span class="p">()</span>
-    
+        <span class="c1"># Cross terms: d_x(c d_y u) + d_y(c d_x u), with c = sqrt(g) g^xy</span>
+        <span class="n">Dx</span><span class="p">,</span> <span class="n">Dy</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_central_differences</span><span class="p">()</span>
+        <span class="n">C</span> <span class="o">=</span> <span class="n">diags</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">sqrt_det</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">g_inv01</span><span class="p">)</span><span class="o">.</span><span class="n">ravel</span><span class="p">())</span>
+        <span class="n">A</span> <span class="o">=</span> <span class="n">A</span><span class="o">.</span><span class="n">tocsr</span><span class="p">()</span> <span class="o">+</span> <span class="n">Dx</span> <span class="o">@</span> <span class="n">C</span> <span class="o">@</span> <span class="n">Dy</span> <span class="o">+</span> <span class="n">Dy</span> <span class="o">@</span> <span class="n">C</span> <span class="o">@</span> <span class="n">Dx</span>
+
         <span class="c1"># ✅ FIX 1: divide every row by √g to get the true (1/√g)∂(√g g^{ij}∂) operator</span>
         <span class="n">inv_sqrt_det</span> <span class="o">=</span> <span class="n">diags</span><span class="p">(</span><span class="mf">1.0</span> <span class="o">/</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">sqrt_det</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span> <span class="o">+</span> <span class="mf">1e-14</span><span class="p">),</span> <span class="nb">format</span><span class="o">=</span><span class="s1">'csr'</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">inv_sqrt_det</span><span class="o">.</span><span class="n">dot</span><span class="p">(</span><span class="n">A</span><span class="o">.</span><span class="n">tocsr</span><span class="p">())</span>
     
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">_central_differences</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Central difference matrices (missing boundary neighbours are zero)."""</span>
+        <span class="n">N</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">N</span>
+        <span class="k">def</span><span class="w"> </span><span class="nf">D</span><span class="p">(</span><span class="n">h</span><span class="p">):</span>
+            <span class="n">o</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">N</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">h</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">diags</span><span class="p">([</span><span class="o">-</span><span class="n">o</span><span class="p">,</span> <span class="n">o</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">shape</span><span class="o">=</span><span class="p">(</span><span class="n">N</span><span class="p">,</span> <span class="n">N</span><span class="p">))</span>
+        <span class="n">I_N</span> <span class="o">=</span> <span class="n">sparse_eye</span><span class="p">(</span><span class="n">N</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">sparse_kron</span><span class="p">(</span><span class="n">D</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dx</span><span class="p">),</span> <span class="n">I_N</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s1">'csr'</span><span class="p">),</span>
+                <span class="n">sparse_kron</span><span class="p">(</span><span class="n">I_N</span><span class="p">,</span> <span class="n">D</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">dy</span><span class="p">),</span> <span class="nb">format</span><span class="o">=</span><span class="s1">'csr'</span><span class="p">))</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">_assemble_1form_laplacian</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Build the 2N²×2N² sparse matrix for the de Rham Laplacian on 1-forms,</span>
+<span class="sd">        Build the 2N²×2N² matrix of Δ₁ = -(dδ + δd) on 1-forms.</span>
 
-<span class="sd">            Δ₁ = ∇*∇ + K·id  (Weitzenböck),</span>
-
-<span class="sd">        where the rough Laplacian ∇*∇ acts component-wise (same stencil as</span>
-<span class="sd">        Δ₀ for each scalar component), and K is the Gaussian curvature</span>
-<span class="sd">        evaluated on the grid, adding a diagonal block K·I to each component.</span>
-
-<span class="sd">        The matrix has the 2×2 block structure:</span>
-<span class="sd">            [ Δ₀ + K·I      0      ]</span>
-<span class="sd">            [    0       Δ₀ + K·I  ]</span>
+<span class="sd">        Δ₁ has the same principal part as Δ₀ applied to each component, so the</span>
+<span class="sd">        matrix is diag(Δ₀, Δ₀) plus the first- and zeroth-order terms (which</span>
+<span class="sd">        couple the components).  They vanish for a flat Cartesian metric.</span>
 <span class="sd">        """</span>
-    
-        <span class="n">K_expr</span>  <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_metric</span><span class="o">.</span><span class="n">gauss_curvature</span><span class="p">()</span>
-        <span class="n">K_func</span>  <span class="o">=</span> <span class="n">lambdify</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_metric</span><span class="o">.</span><span class="n">coords</span><span class="p">,</span> <span class="n">K_expr</span><span class="p">,</span> <span class="s1">'numpy'</span><span class="p">)</span>
-        <span class="n">K_grid</span>  <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">broadcast_to</span><span class="p">(</span><span class="n">K_func</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">X</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Y</span><span class="p">),</span> <span class="bp">self</span><span class="o">.</span><span class="n">X</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
-    
-        <span class="c1"># ✅ FIX 2: Weitzenböck with geometer's sign is Δ₁ = Δ₀ + K·id,</span>
-        <span class="c1">#    where Δ₀ is already negative semi-definite.</span>
-        <span class="c1">#    K_diag must therefore be added (not subtracted), which is what</span>
-        <span class="c1">#    the code does — but only works correctly once A_scalar is the</span>
-        <span class="c1">#    true Δ₀ (Fix 1 above).  No change needed here beyond Fix 1.</span>
-        <span class="n">K_diag</span> <span class="o">=</span> <span class="n">sparse_eye</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">N2</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s1">'csr'</span><span class="p">)</span><span class="o">.</span><span class="n">multiply</span><span class="p">(</span><span class="n">K_grid</span><span class="o">.</span><span class="n">ravel</span><span class="p">())</span>
-        <span class="n">block</span>  <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">A_scalar</span> <span class="o">+</span> <span class="n">K_diag</span>
-        <span class="k">return</span> <span class="n">sparse_bmat</span><span class="p">([[</span><span class="n">block</span><span class="p">,</span> <span class="kc">None</span><span class="p">],</span> <span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="n">block</span><span class="p">]],</span> <span class="nb">format</span><span class="o">=</span><span class="s1">'csr'</span><span class="p">)</span>
+        <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_metric</span><span class="o">.</span><span class="n">coords</span>
+        <span class="n">fa</span><span class="p">,</span> <span class="n">fb</span> <span class="o">=</span> <span class="n">Function</span><span class="p">(</span><span class="s1">'_a'</span><span class="p">)(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">),</span> <span class="n">Function</span><span class="p">(</span><span class="s1">'_b'</span><span class="p">)(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
+        <span class="n">full</span><span class="p">,</span> <span class="n">scalar</span> <span class="o">=</span> <span class="n">_hodge_laplacian_1form_expr</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_metric</span><span class="p">,</span> <span class="n">fa</span><span class="p">,</span> <span class="n">fb</span><span class="p">)</span>
+        <span class="n">Dx</span><span class="p">,</span> <span class="n">Dy</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_central_differences</span><span class="p">()</span>
+        <span class="n">ops</span> <span class="o">=</span> <span class="p">(</span><span class="n">sparse_eye</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">N2</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s1">'csr'</span><span class="p">),</span> <span class="n">Dx</span><span class="p">,</span> <span class="n">Dy</span><span class="p">)</span>
+        <span class="n">jets</span> <span class="o">=</span> <span class="p">[[</span><span class="n">f</span><span class="p">,</span> <span class="n">diff</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="n">diff</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">y</span><span class="p">)]</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="n">fa</span><span class="p">,</span> <span class="n">fb</span><span class="p">)]</span>
+        <span class="n">syms</span> <span class="o">=</span> <span class="p">[[</span><span class="n">Dummy</span><span class="p">(),</span> <span class="n">Dummy</span><span class="p">(),</span> <span class="n">Dummy</span><span class="p">()]</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">)]</span>
+        <span class="c1"># derivatives must be substituted before the functions themselves</span>
+        <span class="n">table</span> <span class="o">=</span> <span class="p">[(</span><span class="n">jets</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="n">n</span><span class="p">],</span> <span class="n">syms</span><span class="p">[</span><span class="n">k</span><span class="p">][</span><span class="n">n</span><span class="p">])</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)]</span>
+
+        <span class="n">blocks</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">):</span>
+            <span class="n">rest</span> <span class="o">=</span> <span class="p">(</span><span class="n">full</span><span class="p">[</span><span class="n">row</span><span class="p">]</span> <span class="o">-</span> <span class="n">scalar</span><span class="p">[</span><span class="n">row</span><span class="p">])</span><span class="o">.</span><span class="n">doit</span><span class="p">()</span><span class="o">.</span><span class="n">subs</span><span class="p">(</span><span class="n">table</span><span class="p">)</span>
+            <span class="n">line</span> <span class="o">=</span> <span class="p">[]</span>
+            <span class="k">for</span> <span class="n">col</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">2</span><span class="p">):</span>
+                <span class="n">block</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">A_scalar</span> <span class="k">if</span> <span class="n">row</span> <span class="o">==</span> <span class="n">col</span> <span class="k">else</span> <span class="n">csr_matrix</span><span class="p">((</span><span class="bp">self</span><span class="o">.</span><span class="n">N2</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">N2</span><span class="p">))</span>
+                <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">op</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">ops</span><span class="p">):</span>
+                    <span class="n">coeff</span> <span class="o">=</span> <span class="n">rest</span><span class="o">.</span><span class="n">diff</span><span class="p">(</span><span class="n">syms</span><span class="p">[</span><span class="n">col</span><span class="p">][</span><span class="n">n</span><span class="p">])</span>
+                    <span class="k">assert</span> <span class="ow">not</span> <span class="n">coeff</span><span class="o">.</span><span class="n">atoms</span><span class="p">(</span><span class="n">Derivative</span><span class="p">),</span> <span class="s2">"unexpected 2nd-order term"</span>
+                    <span class="n">values</span> <span class="o">=</span> <span class="n">lambdify</span><span class="p">((</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">),</span> <span class="n">coeff</span><span class="p">,</span> <span class="s1">'numpy'</span><span class="p">)(</span><span class="bp">self</span><span class="o">.</span><span class="n">X</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">Y</span><span class="p">)</span>
+                    <span class="n">values</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">broadcast_to</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">X</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">float</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">np</span><span class="o">.</span><span class="n">any</span><span class="p">(</span><span class="n">values</span><span class="p">):</span>
+                        <span class="n">block</span> <span class="o">=</span> <span class="n">block</span> <span class="o">+</span> <span class="n">diags</span><span class="p">(</span><span class="n">values</span><span class="o">.</span><span class="n">ravel</span><span class="p">())</span> <span class="o">@</span> <span class="n">op</span>
+                <span class="n">line</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">block</span><span class="p">)</span>
+            <span class="n">blocks</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">line</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">sparse_bmat</span><span class="p">(</span><span class="n">blocks</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s1">'csr'</span><span class="p">)</span>
 
     <span class="c1"># ------------------------------------------------------------------</span>
     <span class="c1"># Public solver</span>
@@ -4927,7 +4942,7 @@
 <span class="sd">        The scalar potentials φ and ψ satisfy the Poisson equations</span>
 
 <span class="sd">            Δ₀ φ = δα            (Dirichlet boundary condition)</span>
-<span class="sd">            Δ₀ ψ = -δ(⋆α)         (Neumann boundary condition)</span>
+<span class="sd">            Δ₀ ψ = -δ(⋆α)         (Dirichlet boundary condition)</span>
 
 <span class="sd">        with the gauge fixed by pinning an interior grid point to zero</span>
 <span class="sd">        for the Neumann problem.  The decomposition is then</span>
@@ -5175,9 +5190,9 @@
 
 <span class="sd">    with boundary conditions:</span>
 <span class="sd">        - φ satisfies homogeneous Dirichlet BC (φ = 0 on ∂M) to ensure uniqueness,</span>
-<span class="sd">        - ψ satisfies homogeneous Neumann BC (∂ₙψ = 0 on ∂M) for the same reason.</span>
+<span class="sd">        - ψ satisfies homogeneous Dirichlet BC (ψ = 0 on ∂M).</span>
 
-<span class="sd">    The gauge for ψ is fixed by pinning one interior grid point to zero.</span>
+<span class="sd">    A Neumann condition on ψ would leave part of the curl of α in h.</span>
 
 <span class="sd">    Parameters</span>
 <span class="sd">    ----------</span>
@@ -5211,10 +5226,10 @@
     <span class="n">phi</span> <span class="o">=</span> <span class="n">grid</span><span class="o">.</span><span class="n">solve_poisson_dirichlet</span><span class="p">(</span><span class="o">-</span><span class="n">_codf</span><span class="p">(</span><span class="n">alpha_x</span><span class="p">,</span> <span class="n">alpha_y</span><span class="p">))</span>
     <span class="n">ex_x</span><span class="p">,</span> <span class="n">ex_y</span> <span class="o">=</span> <span class="n">_gradient</span><span class="p">(</span><span class="n">phi</span><span class="p">,</span> <span class="n">dx</span><span class="p">,</span> <span class="n">dy</span><span class="p">)</span>
 
-    <span class="c1"># 2. Solve Co-Exact Potential on the remainder (Neumann BC)</span>
+    <span class="c1"># 2. Solve Co-Exact Potential on the remainder (Dirichlet BC)</span>
     <span class="c1"># Using remainder (alpha - dphi) ensures strict orthogonal projection</span>
     <span class="n">rem_x</span><span class="p">,</span> <span class="n">rem_y</span> <span class="o">=</span> <span class="n">alpha_x</span> <span class="o">-</span> <span class="n">ex_x</span><span class="p">,</span> <span class="n">alpha_y</span> <span class="o">-</span> <span class="n">ex_y</span>
-    <span class="n">psi</span> <span class="o">=</span> <span class="n">grid</span><span class="o">.</span><span class="n">solve_poisson_neumann</span><span class="p">(</span><span class="n">_codf</span><span class="p">(</span><span class="o">*</span><span class="n">_star1</span><span class="p">(</span><span class="n">rem_x</span><span class="p">,</span> <span class="n">rem_y</span><span class="p">)))</span>
+    <span class="n">psi</span> <span class="o">=</span> <span class="n">grid</span><span class="o">.</span><span class="n">solve_poisson_dirichlet</span><span class="p">(</span><span class="n">_codf</span><span class="p">(</span><span class="o">*</span><span class="n">_star1</span><span class="p">(</span><span class="n">rem_x</span><span class="p">,</span> <span class="n">rem_y</span><span class="p">)))</span>
     <span class="n">co_x</span><span class="p">,</span> <span class="n">co_y</span> <span class="o">=</span> <span class="n">_star1</span><span class="p">(</span><span class="o">*</span><span class="n">_gradient</span><span class="p">(</span><span class="n">psi</span><span class="p">,</span> <span class="n">dx</span><span class="p">,</span> <span class="n">dy</span><span class="p">))</span>
 
     <span class="c1"># 3. Harmonic part is the remainder. Due to Dirichlet BC on phi,</span>
@@ -5289,7 +5304,7 @@
     <span class="n">f</span>       <span class="o">=</span> <span class="n">_eval</span><span class="p">(</span><span class="n">omega_components</span><span class="p">)</span>
     <span class="n">f_tilde</span> <span class="o">=</span> <span class="n">_star2</span><span class="p">(</span><span class="n">f</span><span class="p">)</span>
 
-    <span class="n">phi</span> <span class="o">=</span> <span class="o">-</span><span class="n">grid</span><span class="o">.</span><span class="n">solve_poisson_dirichlet</span><span class="p">(</span><span class="n">f_tilde</span><span class="p">)</span>
+    <span class="n">phi</span> <span class="o">=</span> <span class="n">grid</span><span class="o">.</span><span class="n">solve_poisson_dirichlet</span><span class="p">(</span><span class="n">f_tilde</span><span class="p">)</span>
 
     <span class="n">dphi_x</span><span class="p">,</span> <span class="n">dphi_y</span>       <span class="o">=</span> <span class="n">_gradient</span><span class="p">(</span><span class="n">phi</span><span class="p">,</span> <span class="n">dx</span><span class="p">,</span> <span class="n">dy</span><span class="p">)</span>
     <span class="n">star_dphi_x</span><span class="p">,</span> <span class="n">star_dphi_y</span> <span class="o">=</span> <span class="n">_star1</span><span class="p">(</span><span class="n">dphi_x</span><span class="p">,</span> <span class="n">dphi_y</span><span class="p">)</span>
@@ -5390,8 +5405,8 @@
         <span class="n">flux_y</span> <span class="o">=</span> <span class="n">grid</span><span class="o">.</span><span class="n">sqrt_det</span> <span class="o">*</span> <span class="n">alpha_up_y</span>
     
         <span class="c1"># Compute divergence via central differences</span>
-        <span class="n">div_x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">gradient</span><span class="p">(</span><span class="n">flux_x</span><span class="p">,</span> <span class="n">grid</span><span class="o">.</span><span class="n">dx</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
-        <span class="n">div_y</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">gradient</span><span class="p">(</span><span class="n">flux_y</span><span class="p">,</span> <span class="n">grid</span><span class="o">.</span><span class="n">dy</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">div_x</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">gradient</span><span class="p">(</span><span class="n">flux_x</span><span class="p">,</span> <span class="n">grid</span><span class="o">.</span><span class="n">dx</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+        <span class="n">div_y</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">gradient</span><span class="p">(</span><span class="n">flux_y</span><span class="p">,</span> <span class="n">grid</span><span class="o">.</span><span class="n">dy</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
     
         <span class="c1"># d* alpha = - (1 / sqrt|g|) * div(sqrt|g| * alpha^up)</span>
         <span class="k">return</span> <span class="o">-</span><span class="p">(</span><span class="n">div_x</span> <span class="o">+</span> <span class="n">div_y</span><span class="p">)</span> <span class="o">/</span> <span class="n">grid</span><span class="o">.</span><span class="n">sqrt_det</span>
@@ -6203,7 +6218,7 @@
         <span class="n">ax6</span><span class="o">.</span><span class="n">set_ylim</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="nb">max</span><span class="p">(</span><span class="n">fracs</span><span class="p">)</span><span class="o">*</span><span class="mf">1.2</span> <span class="o">+</span> <span class="mi">5</span><span class="p">)</span>
         <span class="n">fig</span><span class="o">.</span><span class="n">suptitle</span><span class="p">(</span><span class="s1">'Hodge Decomposition of a 0‑Form   f = Δu + h₀'</span><span class="p">,</span>
                      <span class="n">fontsize</span><span class="o">=</span><span class="mi">14</span><span class="p">,</span> <span class="n">y</span><span class="o">=</span><span class="mf">1.01</span><span class="p">)</span>
-        <span class="n">plt</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">()</span>
+<span class="c1">#        plt.tight_layout()</span>
         <span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">(</span><span class="n">fig</span><span class="p">)</span>
         <span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
 

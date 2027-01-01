@@ -871,9 +871,9 @@ class TestHodgeDecomposition1Form:
 
     @pytest.fixture(scope='class')
     def dec_harmonic(self, m_flat, coords_2d):
-        """Rotation form: α = −y dx + x dy.  Purely harmonic on the torus."""
+        """Saddle form: α = y dx + x dy.  Closed and co-closed on the square."""
         x, y = coords_2d
-        return hodge_decomposition(m_flat, (-y, x), DOMAIN_FLAT, RES_MED)
+        return hodge_decomposition(m_flat, (y, x), DOMAIN_FLAT, RES_MED)
 
     def test_reconstruction_exact(self, dec_exact, m_flat, coords_2d):
         x, y = coords_2d
@@ -1660,7 +1660,7 @@ class TestHodgeDecompositionTight:
         assert abs(inner) / total < 0.02
 
     def test_harmonic_dominates_for_rotation_form(self, dec_harmonic_med):
-        """For α = −y dx + x dy (harmonic on flat torus), harmonic fraction > 85%
+        """For α = −y dx + x dy (closed and co-closed on the square), harmonic fraction > 85%
         in the interior (boundary rows are contaminated by Dirichlet BCs)."""
         ha_x, ha_y = dec_harmonic_med['alpha_harmonic']
         ex_x, ex_y = dec_harmonic_med['alpha_exact']
@@ -1714,9 +1714,9 @@ class TestAnalyzeHodgeDecomposition:
 
     @pytest.fixture(scope='class')
     def dec1_harmonic(self, m_flat, coords_2d):
-        """1‑form: rotation form −y dx + x dy (harmonic on flat torus)."""
+        """1‑form: saddle form y dx + x dy (closed and co-closed on the square)."""
         x, y = coords_2d
-        return hodge_decomposition(m_flat, (-y, x),
+        return hodge_decomposition(m_flat, (y, x),
                                    DOMAIN_FLAT, RES_SMALL, form_degree=1)
 
     @pytest.fixture(scope='class')
@@ -1771,8 +1771,8 @@ class TestAnalyzeHodgeDecomposition:
         # Sum may exceed 100% if components are not orthogonal; we ignore that.
 
     def test_1form_harmonic_with_original(self, dec1_harmonic):
-        """Call analyze with original form (−y, x)."""
-        original = (lambda x, y: -y, lambda x, y: x)  # callable version
+        """Call analyze with original form (y, x)."""
+        original = (lambda x, y: y, lambda x, y: x)  # callable version
         result = analyze_hodge_decomposition(
             dec1_harmonic, original=original, print_report=False, show_plot=False
         )
@@ -1783,7 +1783,7 @@ class TestAnalyzeHodgeDecomposition:
         assert result['norm_coexact'] < 1.0
         # Harmonic part should be co‑closed (codiff ≈ 0)
         assert result['codiff_harmonic_max'] < 1e-2
-        # Curl may be non‑zero (the rotation form is closed but not exact)
+        # Curl may be non‑zero (not checked here)
         # So we do NOT check curl.
 
     def test_1form_without_original(self, dec1_exact):
@@ -3875,3 +3875,68 @@ class TestPoincareLemma:
         coexact = (-diff(psi, y), diff(psi, x))
         assert not is_closed(m_flat, coexact, 1)
 
+
+
+# ===========================================================================
+# Regression tests against exact values
+# ===========================================================================
+class TestExactValueRegressions:
+    SQUARE = ((0.0, 1.0), (0.0, 1.0))
+    CORE = (slice(3, -3), slice(3, -3))
+
+    def _flat(self):
+        x, y = symbols('x y', real=True)
+        return Metric(Matrix([[1, 0], [0, 1]]), (x, y)), x, y
+
+    def test_rotation_has_closed_harmonic_part(self):
+        m, x, y = self._flat()
+        dec = hodge_decomposition(m, (-y, x), self.SQUARE, 50)
+        (hx, hy), G = dec['alpha_harmonic'], dec['grid']
+        curl = np.gradient(hy, G.dx, axis=0) - np.gradient(hx, G.dy, axis=1)
+        assert np.abs(curl[self.CORE]).mean() < 0.02
+
+    def test_2form_exact_part_equals_form(self):
+        m, x, y = self._flat()
+        dec = hodge_decomposition(m, 1, self.SQUARE, 40, form_degree=2)
+        assert np.allclose(dec['omega_exact'][self.CORE], 1.0, atol=0.05)
+        assert np.abs(dec['omega_harmonic'][self.CORE]).max() < 0.05
+
+    def test_report_codifferential(self):
+        m, x, y = self._flat()
+        dec = hodge_decomposition(m, (y, x), self.SQUARE, 30)
+        G = dec['grid']
+        dec['alpha_harmonic'] = (G.X.copy(), 0 * G.X)      # delta(x dx) = -1
+        res = analyze_hodge_decomposition(dec, print_report=False, show_plot=False)
+        assert abs(res['codiff_harmonic_max'] - 1.0) < 1e-8
+
+    def test_scalar_laplacian_off_diagonal(self):
+        x, y = symbols('x y', real=True)
+        m = Metric(Matrix([[1, Rational(1, 2)], [Rational(1, 2), 1]]).inv(), (x, y))
+        G = RiemannianGrid(m, self.SQUARE, 30)
+        lap = (G.A_scalar @ (G.X * G.Y).ravel()).reshape(30, 30)
+        assert np.allclose(lap[self.CORE], 1.0)
+
+    def test_1form_laplacian_polar(self):
+        r, t = symbols('r t', positive=True)
+        m = Metric(Matrix([[1, 0], [0, r**2]]), (r, t))
+        # dx = cos t dr - r sin t dt is parallel, hence harmonic
+        op = de_rham_laplacian(m, form_degree=1)
+        assert all(simplify(c) == 0 for c in op['action']((cos(t), -r * sin(t))))
+        errs = []
+        for N in (30, 60):
+            G = RiemannianGrid(m, ((1.0, 2.0), (0.0, 1.0)), N)
+            h = np.r_[np.cos(G.Y).ravel(), (-G.X * np.sin(G.Y)).ravel()]
+            res = (G.A_1form @ h).reshape(2, N, N)
+            errs.append(max(np.abs(c[self.CORE]).max() for c in res))
+        assert errs[1] < 1e-3 and errs[1] < 0.5 * errs[0]
+
+    def test_1form_laplacian_sphere_eigenform(self):
+        th, ph = symbols('theta phi', real=True)
+        m = Metric(Matrix([[1, 0], [0, sin(th)**2]]), (th, ph))
+        op = de_rham_laplacian(m, form_degree=1)
+        a, b = op['action']((-sin(th), 0))                 # d(cos theta)
+        assert simplify(a - 2 * sin(th)) == 0 and simplify(b) == 0
+        G = RiemannianGrid(m, ((0.5, 2.5), (0.0, 1.0)), 60)
+        h = np.r_[-np.sin(G.X).ravel(), 0 * G.X.ravel()]
+        res = (G.A_1form @ h + 2 * h).reshape(2, 60, 60)
+        assert max(np.abs(c[self.CORE]).max() for c in res) < 1e-2
