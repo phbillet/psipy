@@ -5928,7 +5928,7 @@ def _visualize_hodge_decomposition_3d(decomp, grid, form_degree,
         ax6.set_ylim(0, max(fracs)*1.2 + 5)
         fig.suptitle('Hodge Decomposition of a 0‑Form   f = Δu + h₀',
                      fontsize=14, y=1.01)
-#        plt.tight_layout()
+        plt.tight_layout()
         plt.close(fig)
         plt.show()
 
@@ -6042,7 +6042,8 @@ def _visualize_hodge_decomposition_3d(decomp, grid, form_degree,
         plt.close(fig)
         plt.show()
 
-def parallel_transport(metric, curve, initial_vector, tspan=None, method='RK45'):
+def parallel_transport(metric, curve, initial_vector, tspan=None, method='RK45',
+                       rtol=1e-10, atol=1e-12):
     """
     Transport a vector along a curve using parallel transport.
 
@@ -6071,6 +6072,8 @@ def parallel_transport(metric, curve, initial_vector, tspan=None, method='RK45')
         Time interval over which to transport. If None, the whole curve is used.
     method : str, default 'RK45'
         Integration method passed to `solve_ivp`.
+    rtol, atol : float
+        Tolerances passed to `solve_ivp`.
 
     Returns
     -------
@@ -6101,7 +6104,8 @@ def parallel_transport(metric, curve, initial_vector, tspan=None, method='RK45')
         if tspan is None:
             tspan = (t_vals[0], t_vals[-1])
         t_eval = np.linspace(tspan[0], tspan[1], len(t_vals))
-        sol    = solve_ivp(ode_1d, tspan, [v0], t_eval=t_eval, method=method)
+        sol    = solve_ivp(ode_1d, tspan, [v0], t_eval=t_eval, method=method,
+                           rtol=rtol, atol=atol)
         return {'t': sol.t, 'v': sol.y[0]}
 
     else:  # 2D
@@ -6147,7 +6151,7 @@ def parallel_transport(metric, curve, initial_vector, tspan=None, method='RK45')
             tspan = (t_vals[0], t_vals[-1])
         t_eval = np.linspace(tspan[0], tspan[1], len(t_vals))
         sol    = solve_ivp(ode_2d, tspan, [vx0, vy0],
-                           t_eval=t_eval, method=method)
+                           t_eval=t_eval, method=method, rtol=rtol, atol=atol)
         return {'t': sol.t, 'vx': sol.y[0], 'vy': sol.y[1]}
 
 
